@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="用于记录和分析短跑、力量训练、训练计划、睡眠恢复与身体状态的本地训练数据台。">
+  <title>疾速档案 · 训练状态数据台</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="返回顶部">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="brand-copy">
+          <strong>疾速档案</strong>
+          <small>SPRINT LAB</small>
+        </span>
+      </a>
+
+      <div class="topbar-actions">
+        <span class="local-badge"><span></span> 本地保存</span>
+        <button class="button button-ghost" id="exportCsvBtn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg>
+          导出数据
+        </button>
+        <button class="icon-button" id="backupBtn" type="button" title="备份全部数据" aria-label="备份全部数据">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 15v5h14v-5"/></svg>
+        </button>
+        <button class="icon-button" id="importBtn" type="button" title="导入备份" aria-label="导入备份">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0 4 4m-4-4L8 8M5 15v5h14v-5"/></svg>
+        </button>
+        <input id="importFile" type="file" accept=".json,application/json" hidden>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow"><span>01</span> 训练监控中枢</p>
+          <h1>状态有迹，<br><em>训练有数。</em></h1>
+          <p class="hero-description">把训练计划、短跑表现、力量负荷和身体反馈放在同一条时间线上，并用每日负荷总结及时发现状态回升与疲劳积累。</p>
+        </div>
+        <div class="hero-graphic" aria-hidden="true">
+          <div class="speed-ring">
+            <span>READINESS</span>
+            <strong>∞</strong>
+            <small>TRAIN WITH SIGNAL</small>
+          </div>
+          <div class="lane-label">MONITOR 01</div>
+          <div class="track-lines"><i></i><i></i><i></i><i></i></div>
+          <span class="hero-number">100</span>
+        </div>
+      </section>
+
+      <section class="metrics" aria-label="全部训练数据概览">
+        <article class="metric-card metric-dark">
+          <span class="metric-index">RECORD DAYS</span>
+          <div>
+            <strong id="metricRecords">0</strong>
+            <span>天有训练记录</span>
+          </div>
+          <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="18"/><path d="M15 25h18M26 18l7 7-7 7"/></svg>
+        </article>
+        <article class="metric-card">
+          <span class="metric-index">ATHLETES</span>
+          <div>
+            <strong id="metricAthletes">0</strong>
+            <span>名运动员</span>
+          </div>
+          <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="16" r="8"/><path d="M10 40c1-9 6-14 14-14s13 5 14 14"/></svg>
+        </article>
+        <article class="metric-card">
+          <span class="metric-index">READINESS · 7D</span>
+          <div>
+            <strong><span id="metricReadiness">—</span><small> 分</small></strong>
+            <span>近 7 日状态均分</span>
+          </div>
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 35a16 16 0 1 1 30 0M24 24l10-10"/><circle cx="24" cy="26" r="3"/></svg>
+        </article>
+        <article class="metric-card metric-accent">
+          <span class="metric-index">THIS WEEK</span>
+          <div>
+            <strong id="metricWeek">0</strong>
+            <span>本周记录天数</span>
+          </div>
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 38V24h7v14H9Zm12 0V13h7v25h-7Zm12 0V7h7v31h-7Z"/></svg>
+        </article>
+      </section>
+
+      <nav class="module-nav" aria-label="训练数据模块">
+        <button class="module-tab active" type="button" data-module-target="sprint" aria-selected="true">
+          <span class="module-number">01</span>
+          <span><strong>短跑表现</strong><small>速度与成绩</small></span>
+          <i id="sprintNavCount">0 条</i>
+        </button>
+        <button class="module-tab" type="button" data-module-target="strength" aria-selected="false">
+          <span class="module-number">02</span>
+          <span><strong>力量训练</strong><small>负荷与力量</small></span>
+          <i id="strengthNavCount">0 条</i>
+        </button>
+        <button class="module-tab" type="button" data-module-target="health" aria-selected="false">
+          <span class="module-number">03</span>
+          <span><strong>身体状态</strong><small>恢复与波动</small></span>
+          <i id="healthNavCount">0 条</i>
+        </button>
+        <button class="module-tab" type="button" data-module-target="plan" aria-selected="false">
+          <span class="module-number">04</span>
+          <span><strong>训练计划</strong><small>安排与完成度</small></span>
+          <i id="planNavCount">0 条</i>
+        </button>
+        <button class="module-tab" type="button" data-module-target="summary" aria-selected="false">
+          <span class="module-number">05</span>
+          <span><strong>每日总结</strong><small>月历 · 负荷 · 建议</small></span>
+          <i id="summaryNavCount">本月 0 天</i>
+        </button>
+        <button class="module-tab" type="button" data-module-target="baseline" aria-selected="false">
+          <span class="module-number">06</span>
+          <span><strong>能力基准</strong><small>最好成绩 · 最大力量</small></span>
+          <i id="baselineNavCount">0 项</i>
+        </button>
+      </nav>
+
+      <section class="workspace module-panel module-panel-sprint" id="moduleSprint" data-module-panel="sprint">
+        <aside class="entry-panel sprint-entry" id="entryPanel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow"><span>02</span> 短跑录入</p>
+              <h2 id="formTitle">添加训练记录</h2>
+            </div>
+            <button class="text-button" id="cancelEditBtn" type="button" hidden>取消编辑</button>
+          </div>
+          <form id="recordForm" novalidate>
+            <input type="hidden" id="recordId" name="id">
+            <div class="field-row">
+              <label class="field">
+                <span>运动员 <b>*</b></span>
+                <input id="athlete" name="athlete" type="text" list="athleteSuggestions" placeholder="输入姓名" maxlength="30" autocomplete="off" required>
+                <datalist id="athleteSuggestions"></datalist>
+                <small class="field-error"></small>
+              </label>
+              <label class="field">
+                <span>训练日期 <b>*</b></span>
+                <input id="date" name="date" type="date" required>
+                <small class="field-error"></small>
+              </label>
+            </div>
+            <div class="field-row distance-time-row" id="sprintSingleResultFields">
+              <label class="field">
+                <span>距离 <b>*</b></span>
+                <select id="distance" name="distance" required>
+                  <option value="30">30 米</option>
+                  <option value="40">40 米</option>
+                  <option value="60" selected>60 米</option>
+                  <option value="80">80 米</option>
+                  <option value="100">100 米</option>
+                  <option value="120">120 米</option>
+                  <option value="150">150 米</option>
+                  <option value="200">200 米</option>
+                  <option value="300">300 米</option>
+                  <option value="400">400 米</option>
+                </select>
+                <small class="field-error"></small>
+              </label>
+              <label class="field">
+                <span>成绩 <b>*</b></span>
+                <div class="unit-input">
+                  <input id="time" name="time" type="number" inputmode="decimal" placeholder="7.420" min="0.01" max="999" step="0.001" required>
+                  <span>秒</span>
+                </div>
+                <small class="field-error"></small>
+              </label>
+            </div>
+            <div class="field-row" id="sprintConditionFields">
+              <label class="field">
+                <span>风速</span>
+                <div class="unit-input">
+                  <input id="wind" name="wind" type="number" inputmode="decimal" placeholder="+1.2" min="-20" max="20" step="0.1">
+                  <span>m/s</span>
+                </div>
+                <small class="field-error"></small>
+              </label>
+              <label class="field">
+                <span>反应时间</span>
+                <div class="unit-input">
+                  <input id="reaction" name="reaction" type="number" inputmode="decimal" placeholder="0.152" min="0.01" max="9" step="0.001">
+                  <span>秒</span>
+                </div>
+                <small class="field-error"></small>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>课次类型</span>
+                <select id="session" name="session">
+                  <option value="训练">训练</option>
+                  <option value="测验">测验</option>
+                  <option value="比赛">比赛</option>
+                  <option value="体测">体测</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>计时方式</span>
+                <select id="timing" name="timing">
+                  <option value="电子计时">电子计时</option>
+                  <option value="手计时">手计时</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>短跑细分</span>
+              <select id="sprintFocus" name="sprintFocus">
+                <option value="auto">自动分类（按距离判断）</option>
+                <option value="speed">速度训练</option>
+                <option value="endurance">速度耐力</option>
+              </select>
+              <small class="field-hint" id="sprintFocusPreview">当前距离将自动归入速度训练</small>
+            </label>
+            <label class="field" id="sprintRecordModeField" hidden>
+              <span>速度耐力记录方式</span>
+              <select id="sprintRecordMode">
+                <option value="single">单次成绩</option>
+                <option value="interval">多组间歇课</option>
+              </select>
+              <small class="field-hint">多组间歇课会记录每组的距离、用时、强度和间歇</small>
+            </label>
+            <div class="interval-sprint" id="sprintIntervalFields" hidden>
+              <div class="interval-sprint-heading">
+                <div>
+                  <strong>速度耐力组次</strong>
+                  <small>按训练顺序录入；相同大组编号之间用小歇，大组编号变化时使用上一条的大组间歇。</small>
+                </div>
+                <button class="text-button" id="addSprintIntervalBtn" type="button">＋ 添加一组</button>
+              </div>
+              <div class="interval-sprint-labels" aria-hidden="true">
+                <span>组</span><span>距离</span><span>用时</span><span>强度</span><span>小歇</span><span>大组</span><span>大歇</span><span></span>
+              </div>
+              <div class="interval-sprint-list" id="sprintIntervalRows"></div>
+              <p class="interval-sprint-note">小歇填写同大组内下一跑之前的休息；大歇填写该大组最后一条，表示进入下一大组前的休息。例如 120 米 × 3 + 120 米 × 3，小歇 60 秒，大歇 240 秒。</p>
+            </div>
+            <div class="field-row" id="sprintIntensityModeRow">
+              <label class="field">
+                <span>强度记录方式</span>
+                <select id="sprintIntensityMode" name="sprintIntensityMode">
+                  <option value="auto">按个人 PB 自动计算（支持跨距离换算）</option>
+                  <option value="manual">手动标记强度</option>
+                </select>
+                <small class="field-error"></small>
+              </label>
+              <label class="field" id="sprintManualIntensityField" hidden>
+                <span>手动强度 <b>*</b></span>
+                <div class="unit-input">
+                  <input id="sprintManualIntensity" name="sprintManualIntensity" type="number" inputmode="decimal" placeholder="95" min="1" max="150" step="0.1">
+                  <span>%</span>
+                </div>
+                <small class="field-error"></small>
+              </label>
+            </div>
+            <label class="field">
+              <span>主观疲劳度 <i id="rpeValue">6 / 10</i></span>
+              <input id="rpe" name="rpe" type="range" min="1" max="10" value="6">
+              <div class="range-labels"><span>轻松</span><span>极限</span></div>
+            </label>
+            <label class="field">
+              <span>备注</span>
+              <textarea id="notes" name="notes" rows="3" maxlength="200" placeholder="例如：起跑有力，后程步频下降"></textarea>
+            </label>
+            <div class="dual-calc intensity-calc" aria-live="polite">
+              <div>
+                <span>平均速度</span>
+                <strong><span id="calcSpeed">—</span> m/s</strong>
+              </div>
+              <div>
+                <span>跑动强度</span>
+                <strong id="calcSprintIntensity">—</strong>
+                <small id="calcSprintIntensityNote">优先按同距离 PB，不足时使用其他距离 PB 换算</small>
+              </div>
+            </div>
+            <div class="interval-analysis" id="sprintIntervalAnalysis" hidden aria-live="polite">
+              <div class="interval-analysis-top">
+                <div><span>主要刺激</span><strong id="sprintIntervalSystem">—</strong></div>
+                <div><span>预计恢复</span><strong id="sprintIntervalRecovery">—</strong></div>
+              </div>
+              <div class="interval-analysis-metrics">
+                <span>组数 <b id="sprintIntervalReps">—</b></span>
+                <span>大组数 <b id="sprintIntervalGroups">—</b></span>
+                <span>总量 <b id="sprintIntervalVolume">—</b></span>
+                <span>平均强度 <b id="sprintIntervalIntensity">—</b></span>
+                <span>大组间歇 <b id="sprintIntervalBigRest">—</b></span>
+                <span>训练密度 <b id="sprintIntervalDensity">—</b></span>
+                <span>整体间歇强度 <b id="sprintIntervalOverall">—</b></span>
+              </div>
+              <div class="energy-system-detail">
+                <div class="energy-system-heading">
+                  <strong>供能系统贡献</strong>
+                  <small>四项合计 100%</small>
+                </div>
+                <div class="energy-system-stack" id="sprintEnergyStack"></div>
+                <div class="energy-system-legend" id="sprintEnergyBreakdown"></div>
+              </div>
+              <div class="stimulus-capability-detail">
+                <div class="energy-system-heading">
+                  <strong>训练刺激能力</strong>
+                  <small>各项独立评分</small>
+                </div>
+                <div class="stimulus-capability-list" id="sprintStimulusBreakdown"></div>
+              </div>
+              <p id="sprintIntervalAdvice">录入至少两组后自动分析功能系统和恢复时间。</p>
+            </div>
+            <button class="button button-primary button-save" type="submit">
+              <span id="submitLabel">保存训练记录</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </button>
+          </form>
+        </aside>
+
+        <section class="data-panel">
+          <div class="section-heading records-heading">
+            <div>
+              <p class="eyebrow"><span>03</span> 表现档案</p>
+              <h2>短跑记录</h2>
+            </div>
+            <span class="record-count" id="recordCount">0 条结果</span>
+          </div>
+          <div class="sprint-summary">
+            <div><span>速度训练</span><strong id="sprintMetricSpeed">0</strong><small>短距离速度课</small></div>
+            <div><span>速度耐力</span><strong id="sprintMetricEndurance">0</strong><small>长距离保持课</small></div>
+            <div><span>平均跑动强度</span><strong id="sprintMetricIntensity">—</strong><small>按个人 PB 基准</small></div>
+          </div>
+          <section class="sprint-race-model">
+            <div class="sprint-race-model-heading">
+              <div>
+                <span class="chart-kicker">RACE PERFORMANCE MODEL</span>
+                <h3>比赛成绩与训练强度</h3>
+                <p>比赛/测验成绩优先作为实测基准；缺少成绩时，用训练表现推算当前水平。</p>
+              </div>
+              <label class="chart-athlete-picker">
+                <span>训练强度基准赛事</span>
+                <select id="sprintRaceAnchor" aria-label="选择短跑训练强度基准赛事">
+                  <option value="100">100 米</option>
+                  <option value="120">120 米</option>
+                  <option value="150">150 米</option>
+                  <option value="200">200 米</option>
+                </select>
+              </label>
+            </div>
+            <div class="sprint-race-profiles" id="sprintRaceProfiles"></div>
+            <div class="sprint-training-target-wrap">
+              <div>
+                <strong>训练目标用时</strong>
+                <small id="sprintRaceModelNote">根据所选赛事的当前最好成绩或推算成绩生成。</small>
+              </div>
+              <div class="sprint-training-target-table">
+                <table>
+                  <thead>
+                    <tr><th>训练距离</th><th>100%</th><th>95%</th><th>90%</th><th>85%</th></tr>
+                  </thead>
+                  <tbody id="sprintTrainingTargets"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+          <div class="toolbar sprint-toolbar">
+            <label class="search-box">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+              <input id="searchInput" type="search" placeholder="搜索姓名或备注">
+            </label>
+            <select id="distanceFilter" aria-label="按距离筛选">
+              <option value="all">全部距离</option>
+              <option value="30">30 米</option>
+              <option value="40">40 米</option>
+              <option value="60">60 米</option>
+              <option value="80">80 米</option>
+              <option value="100">100 米</option>
+              <option value="120">120 米</option>
+              <option value="150">150 米</option>
+              <option value="200">200 米</option>
+              <option value="300">300 米</option>
+              <option value="400">400 米</option>
+            </select>
+            <select id="sprintFocusFilter" aria-label="按短跑分类筛选">
+              <option value="all">全部短跑分类</option>
+              <option value="speed">速度训练</option>
+              <option value="endurance">速度耐力</option>
+            </select>
+            <select id="sortSelect" aria-label="排序方式">
+              <option value="date-desc">日期：从新到旧</option>
+              <option value="date-asc">日期：从旧到新</option>
+              <option value="time-asc">成绩：从快到慢</option>
+              <option value="time-desc">成绩：从慢到快</option>
+            </select>
+          </div>
+          <div class="chart-card">
+            <div class="chart-header">
+              <div>
+                <span class="chart-kicker">PERFORMANCE CURVE</span>
+                <h3>分项成绩趋势</h3>
+              </div>
+              <div class="chart-picker-group">
+                <label class="chart-athlete-picker">
+                  <span>运动员</span>
+                  <select id="chartAthlete" aria-label="选择趋势图运动员"></select>
+                </label>
+                <label class="chart-athlete-picker">
+                  <span>短跑分类</span>
+                  <select id="sprintChartFocus" aria-label="选择趋势图短跑分类">
+                    <option value="all">全部训练</option>
+                    <option value="speed">速度训练</option>
+                    <option value="endurance">速度耐力</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div class="chart-area" id="chartArea">
+              <svg id="trendChart" viewBox="0 0 720 220" role="img" aria-label="运动员成绩趋势图"></svg>
+              <div class="chart-empty" id="chartEmpty">
+                <span>↗</span>
+                <p>录入至少两条记录后，这里会显示成绩趋势</p>
+              </div>
+            </div>
+            <div class="chart-legend">
+              <span><i></i> 成绩（秒）</span>
+              <span id="chartNote">曲线越低，表现越快</span>
+            </div>
+          </div>
+          <div class="desktop-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>日期 / 运动员</th><th>项目</th><th>短跑分类</th><th>成绩</th><th>均速</th><th>强度</th><th>条件</th><th>课次</th><th><span class="sr-only">操作</span></th>
+                </tr>
+              </thead>
+              <tbody id="recordsBody"></tbody>
+            </table>
+          </div>
+          <div class="mobile-records" id="mobileRecords"></div>
+          <div class="empty-state" id="emptyState">
+            <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+            <h3>还没有短跑记录</h3>
+            <p>添加第一条成绩，或者载入示例数据快速体验趋势分析。</p>
+            <button class="button button-outline" id="loadDemoBtn" type="button">载入短跑示例</button>
+          </div>
+          <div class="empty-state filtered-empty" id="filteredEmpty" hidden>
+            <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+            <h3>没有找到匹配记录</h3>
+            <p>试试更换距离，或清空搜索关键词。</p>
+            <button class="button button-outline" id="clearFiltersBtn" type="button">清除筛选</button>
+          </div>
+        </section>
+      </section>
+
+      <section class="workspace module-panel module-panel-strength" id="moduleStrength" data-module-panel="strength" hidden>
+        <aside class="entry-panel strength-entry" id="strengthEntryPanel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow"><span>02</span> 力量录入</p>
+              <h2 id="strengthFormTitle">添加力量训练</h2>
+            </div>
+            <button class="text-button" id="cancelStrengthEditBtn" type="button" hidden>取消编辑</button>
+          </div>
+          <form id="strengthForm" novalidate>
+            <input type="hidden" id="strengthId">
+            <div class="field-row">
+              <label class="field">
+                <span>运动员 <b>*</b></span>
+                <input id="strengthAthlete" type="text" list="athleteSuggestions" placeholder="输入姓名" maxlength="30" autocomplete="off" required>
+                <small class="field-error"></small>
+              </label>
+              <label class="field">
+                <span>训练日期 <b>*</b></span>
+                <input id="strengthDate" type="date" required>
+                <small class="field-error"></small>
+              </label>
+            </div>
+            <label class="field">
+              <span>训练动作 <b>*</b></span>
+              <select id="strengthExercise" required>
+                <option value="深蹲">深蹲</option>
+                <option value="前蹲">前蹲</option>
+                <option value="硬拉">硬拉</option>
+                <option value="卧推">卧推</option>
+                <option value="高翻">高翻</option>
+                <option value="抓举">抓举</option>
+                <option value="臀推">臀推</option>
+                <option value="引体向上">引体向上</option>
+                <option value="自定义">自定义动作</option>
+              </select>
+              <small class="field-error"></small>
+            </label>
+            <label class="field" id="customExerciseField" hidden>
+              <span>自定义动作名称 <b>*</b></span>
+              <input id="customExercise" type="text" maxlength="30" placeholder="例如：分腿蹲">
+              <small class="field-error"></small>
+            </label>
+            <label class="field">
+              <span>力量记录模式</span>
+              <select id="strengthSetMode">
+                <option value="single">单一重量（固定组）</option>
+                <option value="ascending">递增组（逐组增加重量）</option>
+              </select>
+              <small class="field-error"></small>
+            </label>
+            <div class="field-row three-fields" id="strengthSingleFields">
+              <label class="field">
+                <span>重量 <b>*</b></span>
+                <div class="unit-input">
+                  <input id="strengthLoad" type="number" inputmode="decimal" placeholder="80" min="0.1" max="1000" step="0.5" required>
+                  <span>kg</span>
+                </div>
+                <small class="field-error"></small>
+              </label>
+              <label class="field">
+                <span>组数 <b>*</b></span>
+                <input id="strengthSets" type="number" inputmode="numeric" value="3" min="1" max="20" step="1" required>
+                <small class="field-error"></small>
+              </label>
+              <label class="field">
+                <span>次数 <b>*</b></span>
+                <input id="strengthReps" type="number" inputmode="numeric" value="5" min="1" max="50" step="1" required>
+                <small class="field-error"></small>
+              </label>
+            </div>
+            <div class="ascending-sets" id="strengthAscendingFields" hidden>
+              <div class="ascending-sets-heading">
+                <div>
+                  <strong>递增组明细</strong>
+                  <small>按实际训练顺序从轻到重录入，系统以组内最高估算 1RM 作为当前最大力量。</small>
+                </div>
+                <button class="text-button" id="addAscendingSetBtn" type="button">＋ 添加一组</button>
+              </div>
+              <div class="ascending-set-labels" aria-hidden="true">
+                <span>组</span><span>重量</span><span>次数</span><span>当前强度</span><span></span>
+              </div>
+              <div class="ascending-set-list" id="strengthSetRows"></div>
+              <p class="ascending-set-note">示例：60 kg × 5 次 → 80 kg × 3 次 → 100 kg × 1 次，强度会依次显示为相对于当前最大力量的百分比。</p>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>力量课次</span>
+                <select id="strengthSession">
+                  <option value="基础力量">基础力量</option>
+                  <option value="最大力量">最大力量</option>
+                  <option value="速度力量">速度力量</option>
+                  <option value="辅助训练">辅助训练</option>
+                  <option value="力量测试">力量测试</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>动作 RPE <i id="strengthRpeValue">7 / 10</i></span>
+                <input id="strengthRpe" type="range" min="1" max="10" value="7">
+                <div class="range-labels"><span>轻松</span><span>极限</span></div>
+              </label>
+            </div>
+            <div class="field-row" id="strengthIntensityModeRow">
+              <label class="field">
+                <span>强度记录方式</span>
+                <select id="strengthIntensityMode">
+                  <option value="auto">按个人最大 1RM 自动计算</option>
+                  <option value="manual">手动标记强度</option>
+                </select>
+                <small class="field-error"></small>
+              </label>
+              <label class="field" id="strengthManualIntensityField" hidden>
+                <span>手动强度 <b>*</b></span>
+                <div class="unit-input">
+                  <input id="strengthManualIntensity" type="number" inputmode="decimal" placeholder="80" min="1" max="150" step="0.1">
+                  <span>%</span>
+                </div>
+                <small class="field-error"></small>
+              </label>
+            </div>
+            <label class="field">
+              <span>备注</span>
+              <textarea id="strengthNotes" rows="3" maxlength="200" placeholder="例如：动作速度良好，最后一组略粘滞"></textarea>
+            </label>
+            <div class="dual-calc triple-calc" aria-live="polite">
+              <div><span>估算 1RM</span><strong><span id="calcOneRm">—</span> kg</strong></div>
+              <div><span>训练容量</span><strong><span id="calcVolume">—</span> kg</strong></div>
+              <div>
+                <span>训练强度</span>
+                <strong id="calcStrengthIntensity">—</strong>
+                <small id="calcStrengthIntensityNote">按重量占个人最大 1RM 的比例</small>
+              </div>
+            </div>
+            <button class="button button-primary button-save" type="submit">
+              <span id="strengthSubmitLabel">保存力量记录</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </button>
+          </form>
+        </aside>
+
+        <section class="data-panel">
+          <div class="section-heading records-heading">
+            <div>
+              <p class="eyebrow"><span>03</span> 力量档案</p>
+              <h2>力量训练记录</h2>
+            </div>
+            <span class="record-count" id="strengthRecordCount">0 条结果</span>
+          </div>
+          <div class="strength-summary">
+            <div><span>累计训练容量</span><strong><span id="strengthMetricVolume">0</span><small> kg</small></strong></div>
+            <div><span>本周训练容量</span><strong><span id="strengthMetricWeek">0</span><small> kg</small></strong></div>
+            <div><span>最高估算 1RM</span><strong><span id="strengthMetricMax">—</span><small> kg</small></strong></div>
+          </div>
+          <div class="toolbar strength-toolbar">
+            <label class="search-box">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+              <input id="strengthSearch" type="search" placeholder="搜索姓名、动作或备注">
+            </label>
+            <select id="strengthExerciseFilter" aria-label="按动作筛选">
+              <option value="all">全部动作</option>
+            </select>
+            <select id="strengthSort" aria-label="力量记录排序">
+              <option value="date-desc">日期：从新到旧</option>
+              <option value="date-asc">日期：从旧到新</option>
+              <option value="load-desc">重量：从高到低</option>
+            </select>
+          </div>
+          <div class="chart-card strength-chart-card">
+            <div class="chart-header chart-header-wide">
+              <div>
+                <span class="chart-kicker">STRENGTH CURVE</span>
+                <h3>估算力量趋势</h3>
+              </div>
+              <div class="chart-picker-group">
+                <label class="chart-athlete-picker">
+                  <span>运动员</span>
+                  <select id="strengthChartAthlete" aria-label="选择力量趋势运动员"></select>
+                </label>
+                <label class="chart-athlete-picker">
+                  <span>动作</span>
+                  <select id="strengthChartExercise" aria-label="选择力量趋势动作"></select>
+                </label>
+              </div>
+            </div>
+            <div class="chart-area">
+              <svg id="strengthChart" viewBox="0 0 720 220" role="img" aria-label="估算力量趋势图"></svg>
+              <div class="chart-empty" id="strengthChartEmpty">
+                <span>↗</span>
+                <p>录入同一动作后，这里会显示估算 1RM 变化</p>
+              </div>
+            </div>
+            <div class="chart-legend">
+              <span><i></i> 估算 1RM（kg）</span>
+              <span>按 Epley 公式估算</span>
+            </div>
+            <div class="strength-max-model">
+              <div class="strength-max-model-heading">
+                <span>个人最大估算 1RM</span>
+                <strong id="strengthPersonalMax">—</strong>
+                <small id="strengthPersonalMaxContext">选择运动员和动作后显示</small>
+              </div>
+              <div class="strength-intensity-targets" id="strengthIntensityTargets"></div>
+              <p>训练重量可按个人最大估算 1RM 的百分比换算，用于控制当天力量课强度。</p>
+            </div>
+          </div>
+          <div class="desktop-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>日期 / 运动员</th><th>动作</th><th>组次 × 重量</th><th>训练容量</th><th>强度</th><th>RPE</th><th>估算 1RM</th><th><span class="sr-only">操作</span></th>
+                </tr>
+              </thead>
+              <tbody id="strengthBody"></tbody>
+            </table>
+          </div>
+          <div class="mobile-records" id="strengthMobile"></div>
+          <div class="empty-state" id="strengthEmpty">
+            <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+            <h3>还没有力量训练记录</h3>
+            <p>可以记录固定组或递增组，系统会计算训练容量、估算 1RM，并显示每组相对当前最大力量的强度。</p>
+            <button class="button button-outline" id="loadStrengthDemoBtn" type="button">载入力量示例</button>
+          </div>
+          <div class="empty-state filtered-empty" id="strengthFilteredEmpty" hidden>
+            <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+            <h3>没有找到匹配记录</h3>
+            <p>试试更换动作，或清空搜索关键词。</p>
+            <button class="button button-outline" id="clearStrengthFiltersBtn" type="button">清除筛选</button>
+          </div>
+        </section>
+      </section>
+
+      <section class="workspace module-panel module-panel-health" id="moduleHealth" data-module-panel="health" hidden>
+        <aside class="entry-panel health-entry" id="healthEntryPanel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow"><span>02</span> 状态录入</p>
+              <h2 id="healthFormTitle">添加身体状态</h2>
+            </div>
+            <button class="text-button" id="cancelHealthEditBtn" type="button" hidden>取消编辑</button>
+          </div>
+          <form id="healthForm" novalidate>
+            <input type="hidden" id="healthId">
+            <div class="field-row">
+              <label class="field">
+                <span>运动员 <b>*</b></span>
+                <input id="healthAthlete" type="text" list="athleteSuggestions" placeholder="输入姓名" maxlength="30" autocomplete="off" required>
+                <small class="field-error"></small>
+              </label>
+              <label class="field">
+                <span>记录日期 <b>*</b></span>
+                <input id="healthDate" type="date" required>
+                <small class="field-error"></small>
+              </label>
+            </div>
+            <div class="field-row three-fields health-vitals-row">
+              <label class="field">
+                <span>晨脉 <b>*</b></span>
+                <div class="unit-input">
+                  <input id="morningHr" type="number" inputmode="numeric" placeholder="58" min="30" max="220" step="1" required>
+                  <span>bpm</span>
+                </div>
+                <small class="field-error"></small>
+              </label>
+              <label class="field">
+                <span>日常静息心率</span>
+                <div class="unit-input">
+                  <input id="restingHr" type="number" inputmode="numeric" placeholder="62" min="30" max="220" step="1">
+                  <span>bpm</span>
+                </div>
+                <small class="field-error"></small>
+              </label>
+              <label class="field">
+                <span>总睡眠时长 <b>*</b></span>
+                <div class="unit-input">
+                  <input id="sleepHours" type="number" inputmode="decimal" placeholder="7.5" min="0" max="24" step="0.1" required>
+                  <span>小时</span>
+                </div>
+                <small class="field-error"></small>
+              </label>
+            </div>
+            <section class="sleep-detail-card">
+              <div class="sleep-detail-heading">
+                <div>
+                  <span>SLEEP ARCHITECTURE</span>
+                  <h3>睡眠分段</h3>
+                </div>
+                <i id="sleepDetailQuality">— / 100</i>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>入睡时间</span>
+                  <input id="sleepOnset" type="time">
+                </label>
+                <label class="field">
+                  <span>醒来时间</span>
+                  <input id="sleepWake" type="time">
+                </label>
+              </div>
+              <div class="sleep-stage-grid">
+                <label>
+                  <span>深睡</span>
+                  <div class="unit-input"><input id="deepSleep" type="number" min="0" max="16" step="0.1" inputmode="decimal" placeholder="1.5"><span>h</span></div>
+                  <small id="deepSleepStatus">等待记录</small>
+                </label>
+                <label>
+                  <span>浅睡</span>
+                  <div class="unit-input"><input id="lightSleep" type="number" min="0" max="16" step="0.1" inputmode="decimal" placeholder="3.8"><span>h</span></div>
+                  <small id="lightSleepStatus">等待记录</small>
+                </label>
+                <label>
+                  <span>快速眼动</span>
+                  <div class="unit-input"><input id="remSleep" type="number" min="0" max="12" step="0.1" inputmode="decimal" placeholder="1.8"><span>h</span></div>
+                  <small id="remSleepStatus">等待记录</small>
+                </label>
+                <label>
+                  <span>清醒时间</span>
+                  <div class="unit-input"><input id="awakeSleep" type="number" min="0" max="12" step="0.1" inputmode="decimal" placeholder="0.3"><span>h</span></div>
+                  <small id="awakeSleepStatus">等待记录</small>
+                </label>
+              </div>
+              <div class="sleep-stage-summary">
+                <span>卧床 <b id="sleepInBedPreview">—</b></span>
+                <span>效率 <b id="sleepEfficiencyPreview">—</b></span>
+                <span>阶段合计 <b id="sleepStageTotalPreview">—</b></span>
+              </div>
+              <div class="field-row sleep-physiology">
+                <label class="field">
+                  <span>睡眠呼吸率下限</span>
+                  <div class="unit-input"><input id="sleepRespiratoryRateMin" type="number" min="6" max="40" step="0.1" inputmode="decimal" placeholder="12"><span>次/分</span></div>
+                  <small class="field-error"></small>
+                </label>
+                <label class="field">
+                  <span>睡眠呼吸率上限</span>
+                  <div class="unit-input"><input id="sleepRespiratoryRateMax" type="number" min="6" max="40" step="0.1" inputmode="decimal" placeholder="18"><span>次/分</span></div>
+                  <small class="field-error"></small>
+                </label>
+                <label class="field">
+                  <span>睡眠心率下限</span>
+                  <div class="unit-input"><input id="sleepHeartRateMin" type="number" min="20" max="160" step="1" inputmode="numeric" placeholder="46"><span>bpm</span></div>
+                  <small class="field-error"></small>
+                </label>
+                <label class="field">
+                  <span>睡眠心率上限</span>
+                  <div class="unit-input"><input id="sleepHeartRateMax" type="number" min="20" max="180" step="1" inputmode="numeric" placeholder="62"><span>bpm</span></div>
+                  <small class="field-error"></small>
+                </label>
+              </div>
+              <div class="sleep-quality-preview" id="sleepQualityPreview">
+                <div><strong id="objectiveSleepScore">—</strong><span>睡眠质量 / 100</span></div>
+                <p id="sleepQualityMessage">填写睡眠分段、呼吸率和心率后自动评分</p>
+              </div>
+            </section>
+            <div class="wellness-grid">
+              <label class="wellness-field">
+                <span>主观睡眠感 <i id="sleepQualityValue">4 / 5</i></span>
+                <input id="sleepQuality" type="range" min="1" max="5" value="4">
+                <small><span>很差</span><span>很好</span></small>
+              </label>
+              <label class="wellness-field">
+                <span>疲劳程度 <i id="fatigueValue">2 / 5</i></span>
+                <input id="fatigue" type="range" min="1" max="5" value="2">
+                <small><span>充沛</span><span>疲惫</span></small>
+              </label>
+              <label class="wellness-field">
+                <span>肌肉酸痛 <i id="sorenessValue">2 / 5</i></span>
+                <input id="soreness" type="range" min="1" max="5" value="2">
+                <small><span>无</span><span>严重</span></small>
+              </label>
+              <label class="wellness-field">
+                <span>压力程度 <i id="stressValue">2 / 5</i></span>
+                <input id="stress" type="range" min="1" max="5" value="2">
+                <small><span>放松</span><span>高压</span></small>
+              </label>
+              <label class="wellness-field">
+                <span>情绪状态 <i id="moodValue">4 / 5</i></span>
+                <input id="mood" type="range" min="1" max="5" value="4">
+                <small><span>低落</span><span>积极</span></small>
+              </label>
+            </div>
+            <label class="field">
+              <span>体重 <em>选填</em></span>
+              <div class="unit-input">
+                <input id="bodyWeight" type="number" inputmode="decimal" placeholder="65.0" min="20" max="250" step="0.1">
+                <span>kg</span>
+              </div>
+              <small class="field-error"></small>
+            </label>
+            <label class="field">
+              <span>身体感受备注</span>
+              <textarea id="healthNotes" rows="3" maxlength="200" placeholder="例如：腿部略紧，精神状态不错"></textarea>
+            </label>
+            <div class="readiness-preview" id="readinessPreview">
+              <div class="preview-score">
+                <strong id="previewScore">—</strong>
+                <span>状态分</span>
+              </div>
+              <div class="preview-copy">
+                <strong id="previewStatus">等待输入</strong>
+                <p id="previewMessage">填写晨脉、睡眠与体感后自动计算</p>
+                <div class="score-track"><i id="previewBar"></i></div>
+              </div>
+            </div>
+            <details class="score-guide">
+              <summary>状态分如何计算？</summary>
+              <p>睡眠时长 30 分、综合睡眠质量 15 分、疲劳 15 分、酸痛 10 分、压力 10 分、情绪 10 分、晨脉与日常静息心率合计 10 分。同时录入两种心率时各占 5 分，未录入静息心率时晨脉占 10 分；状态分仅用于训练参考。</p>
+            </details>
+            <button class="button button-primary button-save" type="submit">
+              <span id="healthSubmitLabel">保存身体状态</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </button>
+          </form>
+        </aside>
+
+        <section class="data-panel health-data-panel">
+          <div class="section-heading records-heading">
+            <div>
+              <p class="eyebrow"><span>03</span> 状态雷达</p>
+              <h2>身体状态波动</h2>
+            </div>
+            <span class="record-count" id="healthRecordCount">0 条结果</span>
+          </div>
+
+          <div id="healthDashboard" hidden>
+            <div class="readiness-hero">
+              <div class="readiness-gauge" id="readinessGauge">
+                <div><strong id="latestReadiness">—</strong><span>/ 100</span></div>
+              </div>
+              <div class="readiness-summary">
+                <span class="chart-kicker">LATEST READINESS</span>
+                <h3 id="readinessStatus">状态良好</h3>
+                <p id="readinessAdvice">保持当前节奏，并继续记录每日身体反馈。</p>
+              </div>
+              <div class="readiness-latest-date">
+                <span>最新记录</span>
+                <strong id="latestHealthDate">—</strong>
+                <small id="latestHealthAthlete">—</small>
+              </div>
+            </div>
+
+            <div class="health-summary-grid">
+              <article>
+                <span>7 日状态均分</span>
+                <strong><span id="healthMetricAvg">—</span><small> 分</small></strong>
+                <i id="healthMetricAvgNote">暂无数据</i>
+              </article>
+              <article>
+                <span>晨脉 / 静息心率</span>
+                <strong><span id="healthMetricHr">—</span><small> bpm</small></strong>
+                <i id="healthMetricHrNote">基线计算中</i>
+              </article>
+              <article>
+                <span>平均睡眠</span>
+                <strong><span id="healthMetricSleep">—</span><small> h</small></strong>
+                <i id="healthMetricSleepNote">目标 7–9 小时</i>
+              </article>
+              <article>
+                <span>状态波动</span>
+                <strong><span id="healthMetricVariability">—</span></strong>
+                <i id="healthMetricVariabilityNote">至少需要两条记录</i>
+              </article>
+            </div>
+
+            <div class="chart-card health-chart-card">
+              <div class="chart-header">
+                <div>
+                  <span class="chart-kicker">READINESS & SLEEP</span>
+                  <h3>状态波动趋势</h3>
+                </div>
+                <label class="chart-athlete-picker">
+                  <span>运动员</span>
+                  <select id="healthChartAthlete" aria-label="选择状态趋势运动员"></select>
+                </label>
+              </div>
+              <div class="chart-area">
+                <svg id="healthChart" viewBox="0 0 720 230" role="img" aria-label="身体状态和睡眠趋势图"></svg>
+              </div>
+              <div class="chart-legend health-chart-legend">
+                <span><i class="legend-solid"></i> 状态分</span>
+                <span><i class="legend-dashed"></i> 睡眠时长（换算）</span>
+                <span id="healthChartNote">越高表示恢复状态越好</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="toolbar health-toolbar">
+            <label class="search-box">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+              <input id="healthSearch" type="search" placeholder="搜索姓名或身体感受">
+            </label>
+            <select id="healthAthleteFilter" aria-label="按运动员筛选状态记录">
+              <option value="all">全部运动员</option>
+            </select>
+            <select id="healthSort" aria-label="状态记录排序">
+              <option value="date-desc">日期：从新到旧</option>
+              <option value="date-asc">日期：从旧到新</option>
+              <option value="score-desc">状态：从高到低</option>
+              <option value="score-asc">状态：从低到高</option>
+            </select>
+          </div>
+
+          <div class="desktop-table health-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>日期 / 运动员</th><th>状态分</th><th>晨脉</th><th>睡眠</th><th>睡眠质量</th><th>疲劳 / 酸痛</th><th>压力 / 情绪</th><th><span class="sr-only">操作</span></th>
+                </tr>
+              </thead>
+              <tbody id="healthBody"></tbody>
+            </table>
+          </div>
+          <div class="mobile-records" id="healthMobile"></div>
+          <div class="empty-state" id="healthEmpty">
+            <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+            <h3>还没有身体状态记录</h3>
+            <p>每天记录晨脉、睡眠和体感，系统会用统一量表生成状态分，帮助你识别疲劳积累和状态波动。</p>
+            <button class="button button-outline" id="loadHealthDemoBtn" type="button">载入状态示例</button>
+          </div>
+          <div class="empty-state filtered-empty" id="healthFilteredEmpty" hidden>
+            <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+            <h3>没有找到匹配记录</h3>
+            <p>试试更换运动员，或清空搜索关键词。</p>
+            <button class="button button-outline" id="clearHealthFiltersBtn" type="button">清除筛选</button>
+          </div>
+        </section>
+      </section>
+
+      <section class="workspace module-panel module-panel-plan" id="modulePlan" data-module-panel="plan" hidden>
+        <aside class="entry-panel plan-entry" id="planEntryPanel">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow"><span>04</span> 计划录入</p>
+              <h2 id="planFormTitle">添加训练计划</h2>
+            </div>
+            <button class="text-button" id="cancelPlanEditBtn" type="button" hidden>取消编辑</button>
+          </div>
+          <form id="planForm" novalidate>
+            <input type="hidden" id="planId">
+            <div class="field-row">
+              <label class="field">
+                <span>运动员 <b>*</b></span>
+                <input id="planAthlete" type="text" list="athleteSuggestions" placeholder="输入姓名" maxlength="30" autocomplete="off" required>
+                <small class="field-error"></small>
+              </label>
+              <label class="field">
+                <span>计划日期 <b>*</b></span>
+                <input id="planDate" type="date" required>
+                <small class="field-error"></small>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>训练类型</span>
+                <select id="planType">
+                  <option value="短跑">短跑</option>
+                  <option value="力量">力量</option>
+                  <option value="综合">综合</option>
+                  <option value="恢复">恢复</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>完成状态</span>
+                <select id="planStatus">
+                  <option value="待执行">待执行</option>
+                  <option value="进行中">进行中</option>
+                  <option value="已完成">已完成</option>
+                  <option value="已调整">已调整</option>
+                  <option value="已取消">已取消</option>
+                </select>
+              </label>
+            </div>
+            <label class="field">
+              <span>训练主题 <b>*</b></span>
+              <input id="planTitle" type="text" maxlength="50" placeholder="例如：起跑与最大速度">
+              <small class="field-error"></small>
+            </label>
+            <label class="field">
+              <span>训练目的</span>
+              <textarea id="planPurpose" rows="3" maxlength="300" placeholder="例如：提高前 30 米加速能力，巩固起跑技术"></textarea>
+            </label>
+            <label class="field">
+              <span>训练安排</span>
+              <textarea id="planContent" rows="4" maxlength="500" placeholder="例如：30 米 × 6 组，充分恢复；深蹲 3 组 × 5 次"></textarea>
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>强度依据</span>
+                <select id="planIntensityBasis">
+                  <option value="个人最佳百分比">个人最佳百分比</option>
+                  <option value="1RM百分比">1RM 百分比</option>
+                  <option value="RPE">RPE</option>
+                  <option value="主观标记">主观标记</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>目标强度 <b>*</b></span>
+                <div class="unit-input">
+                  <input id="planIntensity" type="number" inputmode="decimal" value="90" min="1" max="150" step="1" required>
+                  <span id="planIntensityUnit">%</span>
+                </div>
+                <small class="field-error"></small>
+              </label>
+            </div>
+            <label class="field">
+              <span>计划备注</span>
+              <textarea id="planNotes" rows="3" maxlength="300" placeholder="例如：根据当天状态决定是否增加组数"></textarea>
+            </label>
+            <div class="live-calc plan-calc" aria-live="polite">
+              <span>当前目标</span>
+              <strong id="calcPlanIntensity">90% PB</strong>
+              <small id="calcPlanIntensityNote">计划记录目标负荷，实际强度会在短跑与力量记录中计算</small>
+            </div>
+            <button class="button button-primary button-save" type="submit">
+              <span id="planSubmitLabel">保存训练计划</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>
+            </button>
+          </form>
+        </aside>
+
+        <section class="data-panel">
+          <div class="section-heading records-heading">
+            <div>
+              <p class="eyebrow"><span>05</span> 计划看板</p>
+              <h2>训练计划记录</h2>
+            </div>
+            <span class="record-count" id="planRecordCount">0 条结果</span>
+          </div>
+          <div class="plan-summary">
+            <div><span>全部计划</span><strong id="planMetricTotal">0</strong></div>
+            <div><span>本周安排</span><strong id="planMetricWeek">0</strong></div>
+            <div><span>待执行 / 进行中</span><strong id="planMetricOpen">0</strong></div>
+            <div><span>已完成</span><strong id="planMetricDone">0</strong></div>
+          </div>
+          <div class="toolbar plan-toolbar">
+            <label class="search-box">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></svg>
+              <input id="planSearch" type="search" placeholder="搜索姓名、主题、目的或内容">
+            </label>
+            <select id="planTypeFilter" aria-label="按计划类型筛选">
+              <option value="all">全部类型</option>
+              <option value="短跑">短跑</option>
+              <option value="力量">力量</option>
+              <option value="综合">综合</option>
+              <option value="恢复">恢复</option>
+            </select>
+            <select id="planStatusFilter" aria-label="按完成状态筛选">
+              <option value="all">全部状态</option>
+              <option value="待执行">待执行</option>
+              <option value="进行中">进行中</option>
+              <option value="已完成">已完成</option>
+              <option value="已调整">已调整</option>
+              <option value="已取消">已取消</option>
+            </select>
+            <select id="planSort" aria-label="计划排序">
+              <option value="date-asc">日期：从近到远</option>
+              <option value="date-desc">日期：从远到近</option>
+            </select>
+          </div>
+          <div class="desktop-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>日期 / 运动员</th><th>类型</th><th>训练安排</th><th>目标强度</th><th>状态</th><th><span class="sr-only">操作</span></th>
+                </tr>
+              </thead>
+              <tbody id="planBody"></tbody>
+            </table>
+          </div>
+          <div class="mobile-records" id="planMobile"></div>
+          <div class="empty-state" id="planEmpty">
+            <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+            <h3>还没有训练计划</h3>
+            <p>先记录训练主题、安排、目标强度和完成状态，再结合实际记录检查执行情况。</p>
+            <button class="button button-outline" id="loadPlanDemoBtn" type="button">载入计划示例</button>
+          </div>
+          <div class="empty-state filtered-empty" id="planFilteredEmpty" hidden>
+            <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+            <h3>没有找到匹配计划</h3>
+            <p>试试更换类型、完成状态，或清空搜索关键词。</p>
+            <button class="button button-outline" id="clearPlanFiltersBtn" type="button">清除筛选</button>
+          </div>
+        </section>
+      </section>
+
+      <section class="summary-shell module-panel" id="moduleSummary" data-module-panel="summary" hidden>
+        <div class="summary-topbar">
+          <div>
+            <p class="eyebrow"><span>06</span> 月历与每日总结</p>
+            <h2>训练安排，一页看清。</h2>
+            <p>即使当天没有实际训练，也会结合计划目标强度和身体状态，给出执行前或下一次训练的调整建议。</p>
+          </div>
+          <div class="summary-controls">
+            <label>
+              <span>运动员</span>
+              <select id="summaryAthleteFilter" aria-label="选择汇总运动员"></select>
+            </label>
+            <label class="summary-date-picker">
+              <span>查看日期</span>
+              <input id="summaryDate" type="date" aria-label="选择每日总结日期">
+            </label>
+          </div>
+        </div>
+
+        <div class="summary-month-bar">
+          <button class="summary-arrow" id="summaryPrevMonth" type="button" aria-label="上个月">←</button>
+          <label class="summary-month-picker">
+            <span>汇总月份</span>
+            <input id="summaryMonth" type="month" aria-label="选择汇总月份">
+          </label>
+          <button class="summary-arrow" id="summaryNextMonth" type="button" aria-label="下个月">→</button>
+          <div class="summary-month-metrics">
+            <div><span>计划次数</span><strong id="summaryMetricPlanned">0</strong></div>
+            <div><span>实际训练天</span><strong id="summaryMetricDays">0</strong></div>
+            <div><span>平均状态</span><strong id="summaryMetricReadiness">—</strong></div>
+            <div><span>高负荷天</span><strong id="summaryMetricHighLoad">0</strong></div>
+          </div>
+        </div>
+
+        <div class="summary-grid">
+          <section class="summary-calendar-card">
+            <div class="summary-card-heading">
+              <div>
+                <span class="chart-kicker">MONTHLY MAP</span>
+                <h3>本月训练与状态</h3>
+              </div>
+              <div class="calendar-legend">
+                <span><i class="plan"></i>计划</span>
+                <span><i class="sprint"></i>短跑</span>
+                <span><i class="strength"></i>力量</span>
+                <span><i class="health"></i>身体状态</span>
+              </div>
+            </div>
+            <div class="calendar-weekdays" aria-hidden="true">
+              <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+            </div>
+            <div class="summary-calendar" id="summaryCalendar" role="grid" aria-label="月度训练与身体状态日历"></div>
+            <p class="calendar-note">日期格背景表示当天状态分；小色点分别表示计划、短跑、力量和身体状态记录。点击日期查看每日总结。</p>
+          </section>
+
+          <section class="daily-summary-card">
+            <div class="daily-summary-heading">
+              <div>
+                <span class="chart-kicker">DAILY REVIEW</span>
+                <h3 id="summarySelectedDate">每日总结</h3>
+                <p id="summaryDayState">选择日期后自动汇总</p>
+              </div>
+              <div class="daily-score-pair">
+                <article>
+                  <span id="dailyLoadTitle">训练负荷</span>
+                  <strong id="dailyLoadValue">—</strong>
+                  <small id="dailyLoadLabel">无训练</small>
+                </article>
+                <article>
+                  <span>身体状态</span>
+                  <strong id="dailyReadinessValue">—</strong>
+                  <small id="dailyReadinessLabel">未记录</small>
+                </article>
+              </div>
+            </div>
+
+            <div class="daily-load-track" aria-hidden="true"><i id="dailyLoadBar"></i></div>
+            <p class="daily-load-note" id="dailyLoadNote">训练负荷为本地估算，仅用于安排训练和恢复。</p>
+
+            <div class="daily-volume-grid">
+              <div><span>短跑记录</span><strong id="dailySprintMetric">0 条</strong></div>
+              <div><span>力量容量</span><strong id="dailyStrengthMetric">0 kg</strong></div>
+              <div><span>平均 RPE</span><strong id="dailyRpeMetric">—</strong></div>
+            </div>
+
+            <div class="daily-summary-sections">
+              <section>
+                <div class="daily-section-heading"><span>01</span><h4>当天计划与目的</h4></div>
+                <div class="daily-list" id="dailyPlanList"></div>
+              </section>
+              <section>
+                <div class="daily-section-heading"><span>02</span><h4>实际训练</h4></div>
+                <div class="daily-list" id="dailyTrainingList"></div>
+              </section>
+              <section>
+                <div class="daily-section-heading"><span>03</span><h4>身体反馈</h4></div>
+                <div class="daily-list" id="dailyHealthList"></div>
+              </section>
+              <section class="daily-advice-card">
+                <div class="daily-section-heading"><span>04</span><h4>负荷判断与建议</h4></div>
+                <strong id="dailyAdviceTitle">等待记录</strong>
+                <p id="dailyAdviceText">添加当天的训练计划、训练记录或身体状态后，这里会自动生成调整建议。</p>
+              </section>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="baseline-shell module-panel" id="moduleBaseline" data-module-panel="baseline" hidden>
+        <div class="baseline-header">
+          <div>
+            <p class="eyebrow"><span>07</span> 独立能力基准</p>
+            <h2>最好成绩与最大力量。</h2>
+            <p>这里录入的基准值会优先用于训练强度、比赛成绩推算和力量负荷参考。</p>
+          </div>
+          <span>BASELINE CONTROL</span>
+        </div>
+        <div class="baseline-grid">
+          <article class="baseline-column">
+            <div class="baseline-column-heading">
+              <div>
+                <span>SPRINT PB</span>
+                <h3>短跑最好成绩</h3>
+              </div>
+              <i id="sprintBaselineCount">0 项</i>
+            </div>
+            <form id="sprintBaselineForm" class="baseline-form" novalidate>
+              <input type="hidden" id="sprintBaselineId">
+              <div class="field-row">
+                <label class="field">
+                  <span>运动员 <b>*</b></span>
+                  <input id="sprintBaselineAthlete" type="text" list="athleteSuggestions" maxlength="30" placeholder="输入姓名" autocomplete="off">
+                  <small class="field-error"></small>
+                </label>
+                <label class="field">
+                  <span>日期 <b>*</b></span>
+                  <input id="sprintBaselineDate" type="date">
+                  <small class="field-error"></small>
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>比赛距离 <b>*</b></span>
+                  <select id="sprintBaselineDistance">
+                    <option value="30">30 米</option>
+                    <option value="60">60 米</option>
+                    <option value="80">80 米</option>
+                    <option value="100">100 米</option>
+                    <option value="120">120 米</option>
+                    <option value="150">150 米</option>
+                    <option value="200">200 米</option>
+                    <option value="300">300 米</option>
+                    <option value="400">400 米</option>
+                  </select>
+                  <small class="field-error"></small>
+                </label>
+                <label class="field">
+                  <span>最好成绩 <b>*</b></span>
+                  <div class="unit-input">
+                    <input id="sprintBaselineTime" type="number" min="0.01" max="999" step="0.001" inputmode="decimal" placeholder="12.650">
+                    <span>秒</span>
+                  </div>
+                  <small class="field-error"></small>
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>成绩性质</span>
+                  <select id="sprintBaselineSource">
+                    <option value="比赛最好成绩">比赛最好成绩</option>
+                    <option value="测验最好成绩">测验最好成绩</option>
+                    <option value="训练最好成绩">训练最好成绩</option>
+                    <option value="手计时最好成绩">手计时最好成绩</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>备注</span>
+                  <input id="sprintBaselineNotes" type="text" maxlength="100" placeholder="例如：风速 +0.8">
+                </label>
+              </div>
+              <div class="baseline-form-actions">
+                <button class="button button-primary" id="sprintBaselineSubmit" type="submit">保存最好成绩</button>
+                <button class="text-button" id="cancelSprintBaselineEdit" type="button" hidden>取消编辑</button>
+              </div>
+            </form>
+            <div class="baseline-list" id="sprintBaselineList"></div>
+          </article>
+
+          <article class="baseline-column">
+            <div class="baseline-column-heading">
+              <div>
+                <span>STRENGTH MAX</span>
+                <h3>力量最大重量</h3>
+              </div>
+              <i id="strengthBaselineCount">0 项</i>
+            </div>
+            <form id="strengthBaselineForm" class="baseline-form" novalidate>
+              <input type="hidden" id="strengthBaselineId">
+              <div class="field-row">
+                <label class="field">
+                  <span>运动员 <b>*</b></span>
+                  <input id="strengthBaselineAthlete" type="text" list="athleteSuggestions" maxlength="30" placeholder="输入姓名" autocomplete="off">
+                  <small class="field-error"></small>
+                </label>
+                <label class="field">
+                  <span>日期 <b>*</b></span>
+                  <input id="strengthBaselineDate" type="date">
+                  <small class="field-error"></small>
+                </label>
+              </div>
+              <label class="field">
+                <span>训练动作 <b>*</b></span>
+                <select id="strengthBaselineExercise">
+                  <option value="深蹲">深蹲</option>
+                  <option value="前蹲">前蹲</option>
+                  <option value="硬拉">硬拉</option>
+                  <option value="卧推">卧推</option>
+                  <option value="高翻">高翻</option>
+                  <option value="抓举">抓举</option>
+                  <option value="臀推">臀推</option>
+                  <option value="引体向上">引体向上</option>
+                  <option value="自定义">自定义动作</option>
+                </select>
+                <small class="field-error"></small>
+              </label>
+              <label class="field" id="strengthBaselineCustomField" hidden>
+                <span>自定义动作名称</span>
+                <input id="strengthBaselineCustomExercise" type="text" maxlength="30" placeholder="例如：分腿蹲">
+              </label>
+              <div class="field-row">
+                <label class="field">
+                  <span>最大重量 <b>*</b></span>
+                  <div class="unit-input">
+                    <input id="strengthBaselineLoad" type="number" min="0.1" max="1000" step="0.5" inputmode="decimal" placeholder="120">
+                    <span>kg</span>
+                  </div>
+                  <small class="field-error"></small>
+                </label>
+                <label class="field">
+                  <span>对应次数 <b>*</b></span>
+                  <input id="strengthBaselineReps" type="number" min="1" max="30" step="1" inputmode="numeric" value="1">
+                  <small class="field-hint">1 次代表实测 1RM，多次则自动估算 1RM。</small>
+                </label>
+              </div>
+              <div class="baseline-e1rm-preview">
+                <span>用于计算的个人最大 1RM</span>
+                <strong><span id="strengthBaselineE1rm">—</span> kg</strong>
+              </div>
+              <label class="field">
+                <span>备注</span>
+                <input id="strengthBaselineNotes" type="text" maxlength="100" placeholder="例如：动作标准，保护充分">
+              </label>
+              <div class="baseline-form-actions">
+                <button class="button button-primary" id="strengthBaselineSubmit" type="submit">保存最大重量</button>
+                <button class="text-button" id="cancelStrengthBaselineEdit" type="button" hidden>取消编辑</button>
+              </div>
+            </form>
+            <div class="baseline-list" id="strengthBaselineList"></div>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>疾速档案 · SPRINT LAB</span>
+      <span>数据保存在当前浏览器 · 建议定期导出备份 · 状态分仅用于训练参考</span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
