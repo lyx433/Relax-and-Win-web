@@ -22,12 +22,12 @@
         <span class="local-badge"><span></span> 本地保存</span>
         <button class="button button-ghost" id="exportCsvBtn" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg>
-          导出数据
+          下载 CSV
         </button>
-        <button class="icon-button" id="backupBtn" type="button" title="备份全部数据" aria-label="备份全部数据">
+        <button class="icon-button" id="backupBtn" type="button" title="下载完整档案" aria-label="下载完整档案">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 15v5h14v-5"/></svg>
         </button>
-        <button class="icon-button" id="importBtn" type="button" title="导入备份" aria-label="导入备份">
+        <button class="icon-button" id="importBtn" type="button" title="导入完整档案" aria-label="导入完整档案">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0 4 4m-4-4L8 8M5 15v5h14v-5"/></svg>
         </button>
         <input id="importFile" type="file" accept=".json,application/json" hidden>
@@ -116,7 +116,7 @@
         </button>
         <button class="module-tab" type="button" data-module-target="baseline" aria-selected="false">
           <span class="module-number">06</span>
-          <span><strong>能力基准</strong><small>最好成绩 · 最大力量</small></span>
+          <span><strong>能力基准</strong><small>基准 · 档案迁移</small></span>
           <i id="baselineNavCount">0 项</i>
         </button>
       </nav>
@@ -1392,6 +1392,35 @@
             <div class="baseline-list" id="strengthBaselineList"></div>
           </article>
         </div>
+
+        <section class="archive-transfer-card">
+          <div class="archive-transfer-heading">
+            <div>
+              <span>ARCHIVE TRANSFER</span>
+              <h3>档案下载、备份与跨设备导入</h3>
+              <p>完整档案会包含全部训练、身体状态、训练计划、能力基准和模式记录。</p>
+            </div>
+            <strong id="archiveTotalCount">0 项数据</strong>
+          </div>
+          <div class="archive-count-grid">
+            <div><span>短跑记录</span><strong id="archiveSprintCount">0</strong></div>
+            <div><span>力量记录</span><strong id="archiveStrengthCount">0</strong></div>
+            <div><span>身体状态</span><strong id="archiveHealthCount">0</strong></div>
+            <div><span>训练计划</span><strong id="archivePlanCount">0</strong></div>
+            <div><span>能力基准</span><strong id="archiveBaselineCount">0</strong></div>
+          </div>
+          <div class="archive-import-options">
+            <strong>导入方式</strong>
+            <label><input type="radio" name="archiveImportMode" value="replace" checked> 完整恢复：用档案替换当前设备数据</label>
+            <label><input type="radio" name="archiveImportMode" value="merge"> 合并追加：保留当前数据并补充档案内容</label>
+          </div>
+          <div class="archive-action-buttons">
+            <button class="button button-primary" id="downloadArchiveButton" type="button">下载完整档案</button>
+            <button class="button button-outline" id="importArchiveButton" type="button">从文件导入档案</button>
+            <button class="text-button" id="downloadCsvSecondaryButton" type="button">另外下载 CSV 表格</button>
+          </div>
+          <p class="archive-last-backup" id="archiveLastBackup">还没有下载过完整档案。</p>
+        </section>
       </section>
     </main>
 

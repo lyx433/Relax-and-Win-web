@@ -9,6 +9,7 @@
     sprintBenchmark: "sprint-lab-sprint-benchmark-v1",
     strengthMax: "sprint-lab-strength-max-v1"
   };
+  const LAST_ARCHIVE_BACKUP_KEY = "sprint-lab-last-archive-backup-v1";
 
   const $ = (id) => document.getElementById(id);
 
@@ -252,6 +253,13 @@
   const strengthBaselineSubmit = $("strengthBaselineSubmit");
   const cancelStrengthBaselineEdit = $("cancelStrengthBaselineEdit");
   const strengthBaselineList = $("strengthBaselineList");
+  const archiveTotalCount = $("archiveTotalCount");
+  const archiveSprintCount = $("archiveSprintCount");
+  const archiveStrengthCount = $("archiveStrengthCount");
+  const archiveHealthCount = $("archiveHealthCount");
+  const archivePlanCount = $("archivePlanCount");
+  const archiveBaselineCount = $("archiveBaselineCount");
+  const archiveLastBackup = $("archiveLastBackup");
   const toast = $("toast");
   const importFile = $("importFile");
 
@@ -4607,6 +4615,25 @@
       : '<p class="baseline-empty">还没有单独录入力量最大重量。</p>';
   }
 
+  function renderArchiveTransfer() {
+    const baselineCount = sprintBenchmarks.length + strengthMaxRecords.length;
+    const total = sprintRecords.length +
+      strengthRecords.length +
+      healthRecords.length +
+      planRecords.length +
+      baselineCount;
+    archiveSprintCount.textContent = String(sprintRecords.length);
+    archiveStrengthCount.textContent = String(strengthRecords.length);
+    archiveHealthCount.textContent = String(healthRecords.length);
+    archivePlanCount.textContent = String(planRecords.length);
+    archiveBaselineCount.textContent = String(baselineCount);
+    archiveTotalCount.textContent = `${total} 项数据`;
+    const lastBackup = localStorage.getItem(LAST_ARCHIVE_BACKUP_KEY);
+    archiveLastBackup.textContent = lastBackup
+      ? `最近一次完整档案下载：${new Date(lastBackup).toLocaleString("zh-CN")}`
+      : "还没有下载过完整档案。";
+  }
+
   function monthString(date) {
     const value = date instanceof Date ? date : new Date(date);
     return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}`;
@@ -5139,6 +5166,7 @@
     renderPlan();
     renderSummary();
     renderBaseline();
+    renderArchiveTransfer();
   }
 
   function downloadFile(content, filename, type) {
@@ -5324,10 +5352,20 @@
   }
 
   function exportBackup() {
+    const exportedAt = new Date();
     const backup = {
-      app: "Sprint Lab",
-      version: 14,
-      exportedAt: new Date().toISOString(),
+      format: "sprint-lab-archive",
+      app: "疾速档案",
+      version: 15,
+      exportedAt: exportedAt.toISOString(),
+      counts: {
+        sprint: sprintRecords.length,
+        strength: strengthRecords.length,
+        health: healthRecords.length,
+        plans: planRecords.length,
+        sprintBenchmarks: sprintBenchmarks.length,
+        strengthMaxRecords: strengthMaxRecords.length
+      },
       sprint: sprintRecords,
       strength: strengthRecords,
       health: healthRecords,
@@ -5335,12 +5373,15 @@
       sprintBenchmarks,
       strengthMaxRecords
     };
+    const time = `${String(exportedAt.getHours()).padStart(2, "0")}${String(exportedAt.getMinutes()).padStart(2, "0")}`;
     downloadFile(
       JSON.stringify(backup, null, 2),
-      `训练数据备份_${localDateString(new Date())}.json`,
+      `疾速档案_完整备份_${localDateString(exportedAt)}_${time}.json`,
       "application/json"
     );
-    showToast("全部数据备份已下载");
+    localStorage.setItem(LAST_ARCHIVE_BACKUP_KEY, exportedAt.toISOString());
+    renderArchiveTransfer();
+    showToast("完整档案已下载，可导入到其他设备");
   }
 
   function normalizeImported(records, validator) {
@@ -5369,19 +5410,29 @@
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result));
+        const archiveData = parsed &&
+          typeof parsed.data === "object" &&
+          parsed.data !== null
+            ? parsed.data
+            : parsed;
         const incomingSprint = normalizeImported(
-          parsed.sprint || parsed.records || (Array.isArray(parsed) ? parsed : []),
+          archiveData.sprint ||
+            archiveData.records ||
+            (Array.isArray(archiveData) ? archiveData : []),
           isValidSprint
         );
-        const incomingStrength = normalizeImported(parsed.strength, isValidStrength);
-        const incomingHealth = normalizeImported(parsed.health, isValidHealth);
-        const incomingPlans = normalizeImported(parsed.plans || parsed.plan, isValidPlan);
+        const incomingStrength = normalizeImported(archiveData.strength, isValidStrength);
+        const incomingHealth = normalizeImported(archiveData.health, isValidHealth);
+        const incomingPlans = normalizeImported(
+          archiveData.plans || archiveData.plan,
+          isValidPlan
+        );
         const incomingSprintBenchmarks = normalizeImported(
-          parsed.sprintBenchmarks,
+          archiveData.sprintBenchmarks,
           isValidSprintBenchmark
         );
         const incomingStrengthMax = normalizeImported(
-          parsed.strengthMaxRecords,
+          archiveData.strengthMaxRecords,
           isValidStrengthMax
         );
         const total = incomingSprint.length +
@@ -5393,18 +5444,36 @@
         if (!total) {
           throw new Error("No valid records");
         }
+        const importMode = document.querySelector(
+          'input[name="archiveImportMode"]:checked'
+        )?.value || "replace";
         const previousTotal = sprintRecords.length +
           strengthRecords.length +
           healthRecords.length +
           planRecords.length +
           sprintBenchmarks.length +
           strengthMaxRecords.length;
-        sprintRecords = mergeRecords(sprintRecords, incomingSprint);
-        strengthRecords = mergeRecords(strengthRecords, incomingStrength);
-        healthRecords = mergeRecords(healthRecords, incomingHealth);
-        planRecords = mergeRecords(planRecords, incomingPlans);
-        sprintBenchmarks = mergeRecords(sprintBenchmarks, incomingSprintBenchmarks);
-        strengthMaxRecords = mergeRecords(strengthMaxRecords, incomingStrengthMax);
+        if (importMode === "replace") {
+          const confirmed = window.confirm(
+            `完整恢复会用档案中的 ${total} 条数据替换当前设备上的 ${previousTotal} 条数据。是否继续？`
+          );
+          if (!confirmed) {
+            return;
+          }
+          sprintRecords = incomingSprint;
+          strengthRecords = incomingStrength;
+          healthRecords = incomingHealth;
+          planRecords = incomingPlans;
+          sprintBenchmarks = incomingSprintBenchmarks;
+          strengthMaxRecords = incomingStrengthMax;
+        } else {
+          sprintRecords = mergeRecords(sprintRecords, incomingSprint);
+          strengthRecords = mergeRecords(strengthRecords, incomingStrength);
+          healthRecords = mergeRecords(healthRecords, incomingHealth);
+          planRecords = mergeRecords(planRecords, incomingPlans);
+          sprintBenchmarks = mergeRecords(sprintBenchmarks, incomingSprintBenchmarks);
+          strengthMaxRecords = mergeRecords(strengthMaxRecords, incomingStrengthMax);
+        }
         saveCollection(STORAGE_KEYS.sprint, sprintRecords);
         saveCollection(STORAGE_KEYS.strength, strengthRecords);
         saveCollection(STORAGE_KEYS.health, healthRecords);
@@ -5419,9 +5488,11 @@
           sprintBenchmarks.length +
           strengthMaxRecords.length -
           previousTotal;
-        showToast(`已导入 ${importedTotal} 条新记录`);
+        showToast(importMode === "replace"
+          ? `完整档案已恢复，共 ${total} 条数据`
+          : `合并完成，新增 ${importedTotal} 条记录`);
       } catch (error) {
-        showToast("导入失败，请选择疾速档案导出的 JSON 备份", true);
+        showToast("导入失败，请选择疾速档案导出的完整 JSON 文件", true);
       } finally {
         importFile.value = "";
       }
@@ -5759,6 +5830,9 @@
   $("exportCsvBtn").addEventListener("click", exportCsv);
   $("backupBtn").addEventListener("click", exportBackup);
   $("importBtn").addEventListener("click", () => importFile.click());
+  $("downloadArchiveButton").addEventListener("click", exportBackup);
+  $("importArchiveButton").addEventListener("click", () => importFile.click());
+  $("downloadCsvSecondaryButton").addEventListener("click", exportCsv);
   importFile.addEventListener("change", handleImport);
   $("loadDemoBtn").addEventListener("click", loadSprintDemo);
   $("loadStrengthDemoBtn").addEventListener("click", loadStrengthDemo);
