@@ -674,6 +674,7 @@
       return;
     }
     activeModule = moduleName;
+    document.body.dataset.moduleTheme = moduleName;
     document.querySelectorAll("[data-module-panel]").forEach((panel) => {
       panel.hidden = panel.dataset.modulePanel !== moduleName;
     });
@@ -2248,6 +2249,46 @@
     });
   }
 
+  function markChartExtremes(svgId, dotSelector) {
+    const svg = document.getElementById(svgId);
+    if (!svg) {
+      return;
+    }
+    svg.querySelectorAll(".chart-extreme-marker").forEach((marker) => marker.remove());
+    const points = [...svg.querySelectorAll(dotSelector)]
+      .filter((point) => point.tagName === "circle");
+    if (points.length < 2) {
+      return;
+    }
+    const sorted = [...points].sort((a, b) =>
+      Number(a.getAttribute("cy")) - Number(b.getAttribute("cy"))
+    );
+    const viewWidth = Number(svg.viewBox.baseVal.width) || 720;
+    const viewHeight = Number(svg.viewBox.baseVal.height) || 220;
+    const extremes = [
+      { point: sorted[0], label: "HIGH", color: "#fff0a8" },
+      { point: sorted[sorted.length - 1], label: "LOW", color: "#ff9a82" }
+    ];
+    extremes.forEach(({ point, label, color }) => {
+      const cx = clamp(Number(point.getAttribute("cx")), 25, viewWidth - 25);
+      const cy = Number(point.getAttribute("cy"));
+      const nearRight = cx > viewWidth - 75;
+      const labelX = nearRight ? cx - 14 : cx + 14;
+      const labelY = label === "HIGH"
+        ? Math.min(viewHeight - 8, cy + 22)
+        : Math.max(13, cy - 14);
+      const textAnchor = nearRight ? "end" : "start";
+      const marker = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      marker.setAttribute("class", "chart-extreme-marker");
+      marker.innerHTML = `
+        <circle cx="${cx}" cy="${cy}" r="11" fill="none" stroke="${color}" stroke-width="2.4"/>
+        <circle cx="${cx}" cy="${cy}" r="6" fill="${color}" stroke="#fff" stroke-width="1.4"/>
+        <text class="chart-extreme-label" x="${labelX}" y="${labelY}" text-anchor="${textAnchor}" fill="${color}">${label}</text>
+      `;
+      svg.appendChild(marker);
+    });
+  }
+
   function renderSprintChart() {
     const athlete = chartAthlete.value;
     const focus = sprintChartFocus.value;
@@ -2308,6 +2349,7 @@
       `;
     }).join("");
     trendChart.insertAdjacentHTML("beforeend", `${grid.join("")}<path class="trend-area" d="${areaPath}"/><path class="trend-line" d="${linePath}"/>${dots}`);
+    markChartExtremes("trendChart", ".chart-dot");
   }
 
   function renderSprint() {
@@ -3060,6 +3102,7 @@
       ${points.length > 1 ? `<path class="trend-line" d="${linePath}"/>` : ""}
       ${dots}
     `);
+    markChartExtremes("strengthChart", ".chart-dot");
   }
 
   function renderStrength() {
@@ -4025,6 +4068,7 @@
       ${points.length > 1 ? `<path class="sleep-line" d="${sleepPath}"/><path class="readiness-line" d="${readinessPath}"/>` : ""}
       ${dots}
     `);
+    markChartExtremes("healthChart", ".readiness-dot");
     healthChartNote.textContent = points.length > 1
       ? "红色区域偏低，右侧更容易观察状态回升"
       : "继续记录即可形成波动曲线";
