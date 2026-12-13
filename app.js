@@ -74,7 +74,7 @@
   const sprintRaceModelNote = $("sprintRaceModelNote");
   const trendChart = $("trendChart");
   const chartEmpty = $("chartEmpty");
-  const athleteSuggestions = $("athleteSuggestions");
+  const athletePickerMenu = $("athletePickerMenu");
 
   const strengthForm = $("strengthForm");
   const strengthId = $("strengthId");
@@ -272,6 +272,9 @@
   let activeModule = "sprint";
   let toastTimer;
   let sprintCalculationTimer;
+  let activeAthletePickerInput = null;
+  let athletePickerActiveIndex = -1;
+  let athletePickerOptions = [];
 
   const sprintDemo = [
     { athlete: "陈奕辰", date: offsetDate(-26), distance: 60, time: 7.61, wind: 0.8, reaction: 0.168, session: "训练", timing: "电子计时", rpe: 6, notes: "起跑节奏稳定" },
@@ -596,10 +599,169 @@
     ].filter(Boolean))].sort((a, b) => a.localeCompare(b, "zh-CN"));
   }
 
+  function getAthletePickerInputs() {
+    return [
+      athleteInput,
+      strengthAthlete,
+      healthAthlete,
+      planAthlete,
+      sprintBaselineAthlete,
+      strengthBaselineAthlete
+    ].filter(Boolean);
+  }
+
+  function closeAthletePicker() {
+    if (!athletePickerMenu || athletePickerMenu.hidden) {
+      return;
+    }
+    athletePickerMenu.hidden = true;
+    if (activeAthletePickerInput) {
+      activeAthletePickerInput.setAttribute("aria-expanded", "false");
+    }
+    activeAthletePickerInput = null;
+    athletePickerActiveIndex = -1;
+    athletePickerOptions = [];
+  }
+
+  function positionAthletePicker(input) {
+    const rect = input.getBoundingClientRect();
+    const viewportPadding = 10;
+    const menuWidth = Math.min(rect.width, window.innerWidth - viewportPadding * 2);
+    const estimatedHeight = Math.min(athletePickerMenu.scrollHeight || 240, 260);
+    const spaceBelow = window.innerHeight - rect.bottom - viewportPadding;
+    const openAbove = spaceBelow < Math.min(estimatedHeight, 180) && rect.top > spaceBelow;
+    athletePickerMenu.style.width = `${menuWidth}px`;
+    athletePickerMenu.style.left = `${clamp(
+      rect.left,
+      viewportPadding,
+      window.innerWidth - menuWidth - viewportPadding
+    )}px`;
+    athletePickerMenu.style.top = openAbove
+      ? `${Math.max(viewportPadding, rect.top - estimatedHeight - 6)}px`
+      : `${rect.bottom + 6}px`;
+  }
+
+  function updateAthletePickerHighlight() {
+    [...athletePickerMenu.querySelectorAll("[data-athlete-option]")].forEach((option, index) => {
+      option.classList.toggle("is-active", index === athletePickerActiveIndex);
+    });
+    const active = athletePickerMenu.querySelector(".is-active");
+    if (active) {
+      active.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  function openAthletePicker(input) {
+    if (!input || !athletePickerMenu) {
+      return;
+    }
+    activeAthletePickerInput = input;
+    const query = input.value.trim().toLocaleLowerCase("zh-CN");
+    const names = getAllAthletes().filter((name) =>
+      !query || name.toLocaleLowerCase("zh-CN").includes(query)
+    );
+    athletePickerOptions = names;
+    athletePickerActiveIndex = names.length ? 0 : -1;
+    athletePickerMenu.innerHTML = names.length
+      ? names.map((name) => `
+        <button class="athlete-picker-option" type="button" role="option" data-athlete-option data-value="${escapeHtml(name)}">
+          <span class="athlete-picker-avatar">${escapeHtml(initials(name))}</span>
+          <span>${escapeHtml(name)}</span>
+        </button>
+      `).join("")
+      : '<p class="athlete-picker-empty">暂无匹配姓名，可直接输入新姓名</p>';
+    athletePickerMenu.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    positionAthletePicker(input);
+    updateAthletePickerHighlight();
+  }
+
+  function chooseAthlete(input, name) {
+    if (!input) {
+      return;
+    }
+    input.value = name;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    closeAthletePicker();
+  }
+
+  function setupAthletePickers() {
+    getAthletePickerInputs().forEach((input) => {
+      input.classList.add("athlete-picker-input");
+      input.setAttribute("role", "combobox");
+      input.setAttribute("aria-autocomplete", "list");
+      input.setAttribute("aria-controls", "athletePickerMenu");
+      input.setAttribute("aria-expanded", "false");
+      input.addEventListener("focus", () => openAthletePicker(input));
+      input.addEventListener("click", () => openAthletePicker(input));
+      input.addEventListener("input", () => openAthletePicker(input));
+      input.addEventListener("keydown", (event) => {
+        if (!athletePickerMenu.hidden && ["ArrowDown", "ArrowUp"].includes(event.key)) {
+          event.preventDefault();
+          if (!athletePickerOptions.length) {
+            return;
+          }
+          const direction = event.key === "ArrowDown" ? 1 : -1;
+          athletePickerActiveIndex = (
+            athletePickerActiveIndex + direction + athletePickerOptions.length
+          ) % athletePickerOptions.length;
+          updateAthletePickerHighlight();
+          return;
+        }
+        if (!athletePickerMenu.hidden && event.key === "Enter" && athletePickerActiveIndex >= 0) {
+          event.preventDefault();
+          chooseAthlete(input, athletePickerOptions[athletePickerActiveIndex]);
+          return;
+        }
+        if (event.key === "Escape") {
+          closeAthletePicker();
+        }
+      });
+      input.addEventListener("blur", () => {
+        setTimeout(() => {
+          if (!athletePickerMenu.contains(document.activeElement)) {
+            closeAthletePicker();
+          }
+        }, 120);
+      });
+    });
+
+    athletePickerMenu.addEventListener("pointerdown", (event) => {
+      event.preventDefault();
+    });
+    athletePickerMenu.addEventListener("click", (event) => {
+      const option = event.target.closest("[data-athlete-option]");
+      if (!option) {
+        return;
+      }
+      chooseAthlete(activeAthletePickerInput, option.dataset.value);
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (
+        !athletePickerMenu.hidden &&
+        !athletePickerMenu.contains(event.target) &&
+        !event.target.closest(".athlete-picker-input")
+      ) {
+        closeAthletePicker();
+      }
+    });
+    window.addEventListener("resize", () => {
+      if (activeAthletePickerInput && !athletePickerMenu.hidden) {
+        positionAthletePicker(activeAthletePickerInput);
+      }
+    });
+    window.addEventListener("scroll", () => {
+      if (activeAthletePickerInput && !athletePickerMenu.hidden) {
+        positionAthletePicker(activeAthletePickerInput);
+      }
+    }, true);
+  }
+
   function refreshAthleteDatalist() {
-    athleteSuggestions.innerHTML = getAllAthletes()
-      .map((name) => `<option value="${escapeHtml(name)}"></option>`)
-      .join("");
+    if (activeAthletePickerInput && !athletePickerMenu.hidden) {
+      openAthletePicker(activeAthletePickerInput);
+    }
   }
 
   function startOfWeekString() {
@@ -4788,6 +4950,92 @@
     };
   }
 
+  function actualTrainingIntensity(sprintDay, strengthDay) {
+    const intensityValues = [
+      ...sprintDay.map((record) =>
+        isIntervalSprint(record)
+          ? sprintIntervalAnalysis(record)?.averageIntensity
+          : calculateSprintIntensity(record).percent
+      ),
+      ...strengthDay.map((record) => calculateStrengthIntensity(record).percent)
+    ]
+      .filter((value) => Number.isFinite(Number(value)))
+      .map((value) => clamp(Number(value), 0, 150));
+    return average(intensityValues);
+  }
+
+  function calculatePlanAdjustedDailyLoad(
+    actualLoad,
+    plannedLoad,
+    sprintDay,
+    strengthDay,
+    planDay
+  ) {
+    const actualScore = actualLoad?.hasTraining ? Number(actualLoad.score) : null;
+    const plannedScore = plannedLoad ? Number(plannedLoad.score) : null;
+    if (plannedScore !== null && actualScore !== null) {
+      const completedIntensity = actualTrainingIntensity(sprintDay, strengthDay);
+      const plannedIntensity = average(
+        planDay
+          .filter((record) => record.status !== "已取消")
+          .map(planTargetPercent)
+      );
+      const intensityRatio = completedIntensity !== null && plannedIntensity
+        ? completedIntensity / plannedIntensity
+        : 1;
+      const adjustmentFactor = clamp(
+        0.75 + 0.25 * intensityRatio,
+        0.85,
+        1.05
+      );
+      const score = Math.round(clamp(plannedScore * adjustmentFactor, 0, 95));
+      return {
+        score,
+        plannedScore,
+        actualScore,
+        completedIntensity,
+        plannedIntensity,
+        adjustmentPercent: Math.round((adjustmentFactor - 1) * 1000) / 10,
+        source: "plan-adjusted"
+      };
+    }
+    if (plannedScore !== null) {
+      return {
+        score: Math.round(plannedScore),
+        plannedScore,
+        actualScore: null,
+        completedIntensity: null,
+        plannedIntensity: average(
+          planDay
+            .filter((record) => record.status !== "已取消")
+            .map(planTargetPercent)
+        ),
+        adjustmentPercent: 0,
+        source: "plan-only"
+      };
+    }
+    if (actualScore !== null) {
+      return {
+        score: Math.round(actualScore),
+        plannedScore: null,
+        actualScore,
+        completedIntensity: actualTrainingIntensity(sprintDay, strengthDay),
+        plannedIntensity: null,
+        adjustmentPercent: 0,
+        source: "actual-only"
+      };
+    }
+    return {
+      score: null,
+      plannedScore: null,
+      actualScore: null,
+      completedIntensity: null,
+      plannedIntensity: null,
+      adjustmentPercent: 0,
+      source: "none"
+    };
+  }
+
   function healthSnapshot(healthDay) {
     if (!healthDay.length) {
       return null;
@@ -4859,8 +5107,8 @@
       const planTypes = plannedLoad.typeNames.join("、");
       if (readinessScore === null) {
         return {
-          title: "已按计划目标估算训练负荷",
-          text: `当天没有实际训练，但系统已根据 ${planTypes} 计划的目标强度估算负荷约 ${plannedLoad.score} 分。当前缺少身体状态数据；执行前建议补录晨脉、睡眠、疲劳和酸痛，再决定维持计划、降低 10%–20% 强度或改为恢复训练。`
+          title: "已按训练计划评估当天负荷",
+          text: `当天未录入短跑或力量完成情况，这不代表没有训练；系统以 ${planTypes} 计划的目标强度为主计算负荷 ${plannedLoad.score} 分。当前缺少身体状态数据，建议补录晨脉、睡眠、疲劳和酸痛后再决定是否调整计划。`
         };
       }
       if (plannedLoad.hasRecoveryPlan) {
@@ -5006,8 +5254,17 @@
         recordsOnDate(healthRecords, date)
       );
       const plannedLoad = calculatePlannedTrainingLoad(recordsOnDate(planRecords, date));
-      const effectiveLoad = load.hasTraining ? load.score : plannedLoad?.score || 0;
-      if (effectiveLoad >= 75) {
+      const sprintDay = recordsOnDate(sprintRecords, date);
+      const strengthDay = recordsOnDate(strengthRecords, date);
+      const planDay = recordsOnDate(planRecords, date);
+      const combinedLoad = calculatePlanAdjustedDailyLoad(
+        load,
+        plannedLoad,
+        sprintDay,
+        strengthDay,
+        planDay
+      );
+      if (combinedLoad.score !== null && combinedLoad.score >= 75) {
         highLoadDays += 1;
       }
     }
@@ -5041,6 +5298,13 @@
       const readinessCategory = readiness === null ? "" : getReadinessInfo(readiness).className;
       const load = calculateDailyTrainingLoad(sprintDay, strengthDay, healthDay);
       const plannedLoad = calculatePlannedTrainingLoad(planDay);
+      const combinedLoad = calculatePlanAdjustedDailyLoad(
+        load,
+        plannedLoad,
+        sprintDay,
+        strengthDay,
+        planDay
+      );
       const isSelected = date === summaryDate.value;
       const today = date === localDateString(new Date());
       const marks = [
@@ -5053,10 +5317,13 @@
       if (readiness !== null) {
         detailParts.push(`状态 ${Math.round(readiness)}`);
       }
-      if (load.hasTraining) {
-        detailParts.push(`负荷 ${load.score}`);
-      } else if (plannedLoad) {
-        detailParts.push(`计划负荷 ${plannedLoad.score}`);
+      if (combinedLoad.score !== null) {
+        const loadLabel = combinedLoad.source === "plan-adjusted"
+          ? "计划修正"
+          : combinedLoad.source === "plan-only"
+            ? "计划负荷"
+            : "实际负荷";
+        detailParts.push(`${loadLabel} ${combinedLoad.score}`);
       }
       cells.push(`
         <button class="summary-day ${isSelected ? "is-selected" : ""} ${today ? "is-today" : ""} ${readinessCategory ? `state-${readinessCategory}` : ""}" type="button" role="gridcell" data-date="${date}" aria-label="${date}${detailParts.length ? `，${detailParts.join("，")}` : ""}">
@@ -5086,13 +5353,19 @@
     const planDay = recordsOnDate(planRecords, date);
     const load = calculateDailyTrainingLoad(sprintDay, strengthDay, healthDay);
     const plannedLoad = calculatePlannedTrainingLoad(planDay);
-    const displayedLoadScore = load.hasTraining ? load.score : plannedLoad?.score ?? null;
+    const combinedLoad = calculatePlanAdjustedDailyLoad(
+      load,
+      plannedLoad,
+      sprintDay,
+      strengthDay,
+      planDay
+    );
     const readinessData = healthDay.map((record) => ({
       record,
       readiness: computeReadiness(record)
     }));
     const readinessAverage = average(readinessData.map((item) => item.readiness.score));
-    const loadState = loadInfo(displayedLoadScore ?? 0);
+    const loadState = loadInfo(combinedLoad.score ?? 0);
     const readinessInfo = readinessAverage === null ? null : getReadinessInfo(readinessAverage);
     const athleteName = summaryAthleteFilter.value === "all"
       ? "全部运动员"
@@ -5102,18 +5375,22 @@
     summaryDayState.textContent = planDay.length || load.hasTraining || healthDay.length
       ? `${planDay.length} 项计划 · ${sprintDay.length} 条短跑 · ${strengthDay.length} 条力量`
       : "当天暂无计划或记录";
-    dailyLoadTitle.textContent = load.hasTraining
-      ? "实际训练负荷"
-      : plannedLoad
+    dailyLoadTitle.textContent = combinedLoad.source === "plan-adjusted"
+      ? "计划主负荷 + 完成度修正"
+      : combinedLoad.source === "plan-only"
         ? "计划目标负荷"
-        : "训练负荷";
-    dailyLoadValue.textContent = displayedLoadScore === null ? "—" : String(displayedLoadScore);
-    dailyLoadLabel.textContent = load.hasTraining
-      ? loadState.label
-      : plannedLoad
+        : combinedLoad.source === "actual-only"
+          ? "实际训练负荷"
+          : "训练负荷";
+    dailyLoadValue.textContent = combinedLoad.score === null ? "—" : String(combinedLoad.score);
+    dailyLoadLabel.textContent = combinedLoad.source === "plan-adjusted"
+      ? `计划修正 · ${loadState.label}`
+      : combinedLoad.source === "plan-only"
         ? `计划${loadState.label}`
-        : "无训练";
-    dailyLoadBar.style.width = `${displayedLoadScore ?? 0}%`;
+        : combinedLoad.source === "actual-only"
+          ? loadState.label
+          : "无训练";
+    dailyLoadBar.style.width = `${combinedLoad.score ?? 0}%`;
     dailyLoadBar.className = loadState.className;
     dailyReadinessValue.textContent = readinessAverage === null ? "—" : String(Math.round(readinessAverage));
     dailyReadinessLabel.textContent = readinessInfo ? readinessInfo.label : "未记录";
@@ -5121,10 +5398,12 @@
     dailyStrengthMetric.textContent = `${formatInteger(load.strengthVolume)} kg`;
     dailyRpeMetric.textContent = load.averageRpe === null ? "—" : formatNumber(load.averageRpe, 1);
     const recordedWeight = average(healthDay.map((record) => record.bodyWeight));
-    dailyLoadNote.textContent = load.hasTraining
-      ? `训练负荷由短跑强度与 RPE、力量容量、估算 1RM 和体重综合估算；${recordedWeight === null ? "当天未记录体重，暂按 70.0 kg" : `当天体重 ${formatNumber(load.bodyWeight, 1)} kg`}。`
+    dailyLoadNote.textContent = combinedLoad.source === "plan-adjusted"
+      ? `计划主负荷 ${combinedLoad.plannedScore} 分；实际完成平均强度 ${formatNumber(combinedLoad.completedIntensity, 1)}%，计划目标强度 ${formatNumber(combinedLoad.plannedIntensity, 1)}%，完成度修正 ${combinedLoad.adjustmentPercent > 0 ? "+" : ""}${formatNumber(combinedLoad.adjustmentPercent, 1)}%，综合负荷 ${combinedLoad.score} 分。`
+      : load.hasTraining
+        ? `实际训练负荷由短跑强度与 RPE、力量容量、估算 1RM 和体重综合估算；${recordedWeight === null ? "当天未记录体重，暂按 70.0 kg" : `当天体重 ${formatNumber(load.bodyWeight, 1)} kg`}。`
       : plannedLoad
-        ? `当天没有实际短跑或力量记录，因此负荷按 ${plannedLoad.typeNames.join("、")} 计划的目标强度和训练类型估算，仅用于执行前调整。`
+        ? `当天未录入短跑或力量完成情况，不代表没有训练；负荷仍以 ${plannedLoad.typeNames.join("、")} 计划的目标强度为主体计算。`
         : "当天没有实际短跑或力量记录，也没有可估算目标强度的训练计划；系统仍会根据身体状态给出恢复与下一次训练建议。";
 
     dailyPlanList.innerHTML = planDay.length
@@ -5179,7 +5458,10 @@
       : '<p class="daily-list-empty">当天未记录身体状态</p>';
 
     const advice = dailyAdvice(
-      load,
+      {
+        ...load,
+        score: combinedLoad.score ?? load.score
+      },
       plannedLoad,
       readinessAverage === null ? null : { score: readinessAverage },
       sprintDay,
@@ -5913,6 +6195,7 @@
 
   setDefaultDates();
   ensureSummaryStateDefaults();
+  setupAthletePickers();
   resetSprintBaselineForm();
   resetStrengthBaselineForm();
   renderSprintIntervalRows();

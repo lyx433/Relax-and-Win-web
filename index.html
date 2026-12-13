@@ -145,8 +145,7 @@
             <div class="field-row">
               <label class="field">
                 <span>运动员 <b>*</b></span>
-                <input id="athlete" name="athlete" type="text" list="athleteSuggestions" placeholder="输入姓名" maxlength="30" autocomplete="off" required>
-                <datalist id="athleteSuggestions"></datalist>
+                <input id="athlete" name="athlete" type="text" placeholder="输入或选择姓名" maxlength="30" autocomplete="off" required>
                 <small class="field-error"></small>
               </label>
               <label class="field">
@@ -473,7 +472,7 @@
             <div class="field-row">
               <label class="field">
                 <span>运动员 <b>*</b></span>
-                <input id="strengthAthlete" type="text" list="athleteSuggestions" placeholder="输入姓名" maxlength="30" autocomplete="off" required>
+                <input id="strengthAthlete" type="text" placeholder="输入或选择姓名" maxlength="30" autocomplete="off" required>
                 <small class="field-error"></small>
               </label>
               <label class="field">
@@ -704,7 +703,7 @@
             <div class="field-row">
               <label class="field">
                 <span>运动员 <b>*</b></span>
-                <input id="healthAthlete" type="text" list="athleteSuggestions" placeholder="输入姓名" maxlength="30" autocomplete="off" required>
+                <input id="healthAthlete" type="text" placeholder="输入或选择姓名" maxlength="30" autocomplete="off" required>
                 <small class="field-error"></small>
               </label>
               <label class="field">
@@ -999,7 +998,7 @@
             <div class="field-row">
               <label class="field">
                 <span>运动员 <b>*</b></span>
-                <input id="planAthlete" type="text" list="athleteSuggestions" placeholder="输入姓名" maxlength="30" autocomplete="off" required>
+                <input id="planAthlete" type="text" placeholder="输入或选择姓名" maxlength="30" autocomplete="off" required>
                 <small class="field-error"></small>
               </label>
               <label class="field">
@@ -1273,7 +1272,7 @@
               <div class="field-row">
                 <label class="field">
                   <span>运动员 <b>*</b></span>
-                  <input id="sprintBaselineAthlete" type="text" list="athleteSuggestions" maxlength="30" placeholder="输入姓名" autocomplete="off">
+                  <input id="sprintBaselineAthlete" type="text" maxlength="30" placeholder="输入或选择姓名" autocomplete="off">
                   <small class="field-error"></small>
                 </label>
                 <label class="field">
@@ -1343,7 +1342,7 @@
               <div class="field-row">
                 <label class="field">
                   <span>运动员 <b>*</b></span>
-                  <input id="strengthBaselineAthlete" type="text" list="athleteSuggestions" maxlength="30" placeholder="输入姓名" autocomplete="off">
+                  <input id="strengthBaselineAthlete" type="text" maxlength="30" placeholder="输入或选择姓名" autocomplete="off">
                   <small class="field-error"></small>
                 </label>
                 <label class="field">
@@ -1440,6 +1439,7 @@
     </footer>
   </div>
 
+  <div class="athlete-picker-menu" id="athletePickerMenu" role="listbox" aria-label="已有运动员" hidden></div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>
