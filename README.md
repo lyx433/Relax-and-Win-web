@@ -35,6 +35,9 @@
 - 六模块语义配色：短跑紫色、力量红色、身体状态青绿、计划琥珀、总结蓝色、能力基准石墨
 - 切换模块时主题色平滑过渡，趋势图突出显示最高点与最低点
 - 数据保存在浏览器本地
+- 支持 Supabase 邮箱登录与云端同步，换设备后用同一账户即可取回档案
+- 未登录或断网时仍先写入本机缓存，联网后自动上传
+- 本机与云端同时有不同修改时会明确提示选择保留哪一份，不静默覆盖
 - 下载全部 CSV，以及可跨设备导入的 JSON 完整档案
 - 完整档案包含短跑、力量、身体状态、训练计划、最好成绩和最大力量基准
 - 导入支持“完整恢复”和“合并追加”两种模式
@@ -93,4 +96,26 @@
 
 ## 数据说明
 
-所有数据保存在浏览器的 `localStorage` 中。清理浏览器数据或更换设备前，请先使用右上角按钮导出 JSON 备份。
+所有数据都会保存在浏览器的 `localStorage` 中；登录云端账户后，六类训练数据还会自动同步到 Supabase 的 `training_archives` 表。
+
+清理浏览器数据、换设备或长期离线使用前，仍建议从右上角导出 JSON 完整备份。云端同步与离线备份是两套独立机制，互为保险。
+
+## 云端同步配置
+
+1. 在 Supabase 项目中进入 **SQL Editor**，执行 `supabase-setup.sql`。
+2. 在 **Project Settings → API** 中确认 Project URL 和 Publishable key。
+3. 将它们填入 `supabase-config.js`：
+
+   ```js
+   window.SPRINT_LAB_SUPABASE = Object.freeze({
+     url: "https://你的项目编号.supabase.co",
+     publishableKey: "sb_publishable_..."
+   });
+   ```
+
+4. 在 **Authentication → URL Configuration** 中把实际访问地址加入 Site URL / Redirect URLs，例如 GitHub Pages 地址。
+5. 个人自用可以在 **Authentication → Providers → Email** 中关闭 Confirm email，注册后即可直接登录；如果保持开启，则需要先点击验证邮件，再回到网站登录。
+
+只能把 Publishable key 放在前端。绝对不要把 `sb_secret_...`、`service_role` key 或数据库密码写进 `supabase-config.js`，也不要把它们上传到 GitHub。
+
+上传 GitHub 时，除原有的 `index.html`、`app.js`、`styles.css` 外，还需要一起上传新增的 `supabase-config.js`。

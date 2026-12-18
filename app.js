@@ -10,6 +10,31 @@
     strengthMax: "sprint-lab-strength-max-v1"
   };
   const LAST_ARCHIVE_BACKUP_KEY = "sprint-lab-last-archive-backup-v1";
+  const CLOUD_SESSION_KEY = "sprint-lab-cloud-session-v1";
+  const CLOUD_META_KEY = "sprint-lab-cloud-meta-v1";
+  const CLOUD_DIRTY_KEY = "sprint-lab-cloud-local-dirty-v1";
+  const CLOUD_SCHEMA_VERSION = 15;
+  const CLOUD_DEBOUNCE_MS = 900;
+  const CLOUD_RETRY_MS = 15000;
+
+  const rawCloudConfig = window.SPRINT_LAB_SUPABASE || {};
+  const cloudConfig = {
+    url: String(rawCloudConfig.url || "").trim().replace(/\/+$/, ""),
+    publishableKey: String(rawCloudConfig.publishableKey || "").trim()
+  };
+  const cloudConfigured = (() => {
+    if (!cloudConfig.url || !cloudConfig.publishableKey) {
+      return false;
+    }
+    if (/secret|service[_-]?role/i.test(cloudConfig.publishableKey)) {
+      return false;
+    }
+    try {
+      return new URL(cloudConfig.url).protocol === "https:";
+    } catch (error) {
+      return false;
+    }
+  })();
 
   const $ = (id) => document.getElementById(id);
 
@@ -262,6 +287,29 @@
   const archiveLastBackup = $("archiveLastBackup");
   const toast = $("toast");
   const importFile = $("importFile");
+  const syncAccountBtn = $("syncAccountBtn");
+  const syncStatusDot = $("syncStatusDot");
+  const syncStatusText = $("syncStatusText");
+  const cloudDialog = $("cloudDialog");
+  const cloudLoggedOut = $("cloudLoggedOut");
+  const cloudLoggedIn = $("cloudLoggedIn");
+  const cloudAuthForm = $("cloudAuthForm");
+  const cloudEmail = $("cloudEmail");
+  const cloudPassword = $("cloudPassword");
+  const cloudAuthMessage = $("cloudAuthMessage");
+  const cloudSignInBtn = $("cloudSignInBtn");
+  const cloudSignUpBtn = $("cloudSignUpBtn");
+  const cloudAccountEmail = $("cloudAccountEmail");
+  const cloudSyncDetail = $("cloudSyncDetail");
+  const cloudSyncStatus = $("cloudSyncStatus");
+  const cloudLastSync = $("cloudLastSync");
+  const cloudSyncNowBtn = $("cloudSyncNowBtn");
+  const cloudSignOutBtn = $("cloudSignOutBtn");
+  const cloudAccountMessage = $("cloudAccountMessage");
+  const cloudConflictPanel = $("cloudConflictPanel");
+  const cloudConflictText = $("cloudConflictText");
+  const cloudUseCloudBtn = $("cloudUseCloudBtn");
+  const cloudUseLocalBtn = $("cloudUseLocalBtn");
 
   let sprintRecords = loadCollection(STORAGE_KEYS.sprint, isValidSprint);
   let strengthRecords = loadCollection(STORAGE_KEYS.strength, isValidStrength);
@@ -269,6 +317,17 @@
   let planRecords = loadCollection(STORAGE_KEYS.plan, isValidPlan);
   let sprintBenchmarks = loadCollection(STORAGE_KEYS.sprintBenchmark, isValidSprintBenchmark);
   let strengthMaxRecords = loadCollection(STORAGE_KEYS.strengthMax, isValidStrengthMax);
+  let cloudSession = readCloudSession();
+  let cloudState = cloudConfigured && cloudSession ? "idle" : "local";
+  let cloudSyncTimer = null;
+  let cloudRetryTimer = null;
+  let cloudSyncPromise = null;
+  let cloudSyncQueuedOptions = null;
+  let cloudRefreshPromise = null;
+  let cloudAuthBusy = false;
+  let cloudSignOutBusy = false;
+  let pendingCloudConflict = null;
+  let localChangeCounter = 0;
   let activeModule = "sprint";
   let toastTimer;
   let sprintCalculationTimer;
@@ -441,11 +500,1114 @@
   function saveCollection(key, records) {
     try {
       localStorage.setItem(key, JSON.stringify(records));
+      noteLocalArchiveChange();
       return true;
     } catch (error) {
       showToast("保存失败，浏览器存储空间可能已满", true);
       return false;
     }
+  }
+
+  function noteLocalArchiveChange() {
+    localChangeCounter += 1;
+    try {
+      localStorage.setItem(CLOUD_DIRTY_KEY, "1");
+    } catch (error) {
+      // Local storage errors are already surfaced by saveCollection.
+    }
+    if (!cloudConfigured || !cloudSession) {
+      return;
+    }
+    if (cloudState !== "conflict") {
+      cloudState = navigator.onLine === false ? "offline" : "pending";
+      updateCloudUI();
+    }
+    scheduleCloudSync();
+  }
+
+  function readCloudSession() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CLOUD_SESSION_KEY) || "null");
+      if (!parsed ||
+        typeof parsed.access_token !== "string" ||
+        typeof parsed.refresh_token !== "string" ||
+        !parsed.user ||
+        typeof parsed.user.id !== "string" ||
+        !parsed.user.id) {
+        return null;
+      }
+      return {
+        access_token: parsed.access_token,
+        refresh_token: parsed.refresh_token,
+        expires_at: Number(parsed.expires_at) || 0,
+        user: {
+          id: parsed.user.id,
+          email: String(parsed.user.email || "")
+        }
+      };
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function writeCloudSession(session) {
+    try {
+      if (session) {
+        localStorage.setItem(CLOUD_SESSION_KEY, JSON.stringify(session));
+      } else {
+        localStorage.removeItem(CLOUD_SESSION_KEY);
+      }
+    } catch (error) {
+      // The current browser session can still stay signed in until refresh.
+    }
+  }
+
+  function adoptCloudSession(auth, fallbackUser) {
+    if (!auth ||
+      typeof auth.access_token !== "string" ||
+      typeof auth.refresh_token !== "string") {
+      const error = new Error("登录响应不完整，请稍后重试");
+      error.code = "invalid_session";
+      throw error;
+    }
+    const user = auth.user || fallbackUser || cloudSession?.user;
+    if (!user || !user.id) {
+      const error = new Error("无法读取账户信息，请重新登录");
+      error.code = "invalid_user";
+      throw error;
+    }
+    const expiresIn = Number(auth.expires_in) || 3600;
+    cloudSession = {
+      access_token: auth.access_token,
+      refresh_token: auth.refresh_token,
+      expires_at: Number(auth.expires_at) || (Math.floor(Date.now() / 1000) + expiresIn),
+      user: {
+        id: String(user.id),
+        email: String(user.email || fallbackUser?.email || "")
+      }
+    };
+    writeCloudSession(cloudSession);
+  }
+
+  function clearCloudSession(expired) {
+    cloudSession = null;
+    pendingCloudConflict = null;
+    cloudState = "local";
+    clearTimeout(cloudSyncTimer);
+    clearTimeout(cloudRetryTimer);
+    cloudSyncTimer = null;
+    cloudRetryTimer = null;
+    cloudSyncQueuedOptions = null;
+    writeCloudSession(null);
+    if (cloudConflictPanel) {
+      cloudConflictPanel.hidden = true;
+    }
+    if (expired) {
+      setCloudMessage(cloudAuthMessage, "登录已过期，请重新登录。本机数据没有丢失。", "error");
+    }
+    updateCloudUI();
+  }
+
+  function isLocalArchiveDirty() {
+    try {
+      return localStorage.getItem(CLOUD_DIRTY_KEY) === "1";
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function markLocalArchiveClean() {
+    try {
+      localStorage.removeItem(CLOUD_DIRTY_KEY);
+    } catch (error) {
+      // Ignore storage access issues.
+    }
+  }
+
+  function readCloudMetaStore() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(CLOUD_META_KEY) || "{}");
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch (error) {
+      return {};
+    }
+  }
+
+  function getCloudMeta(userId) {
+    const stored = readCloudMetaStore()[userId];
+    return {
+      exists: Boolean(stored && typeof stored === "object"),
+      lastSyncedRevision: Number(stored?.lastSyncedRevision) || 0,
+      lastSyncedAt: typeof stored?.lastSyncedAt === "string" ? stored.lastSyncedAt : ""
+    };
+  }
+
+  function setCloudMeta(userId, patch) {
+    const store = readCloudMetaStore();
+    const previous = store[userId] && typeof store[userId] === "object" ? store[userId] : {};
+    store[userId] = {
+      ...previous,
+      ...patch
+    };
+    try {
+      localStorage.setItem(CLOUD_META_KEY, JSON.stringify(store));
+    } catch (error) {
+      // Sync can continue in this page even if metadata cannot be persisted.
+    }
+  }
+
+  function getLocalArchivePayload() {
+    return {
+      sprint: sprintRecords,
+      strength: strengthRecords,
+      health: healthRecords,
+      plans: planRecords,
+      sprintBenchmarks,
+      strengthMaxRecords
+    };
+  }
+
+  function cloneArchivePayload(payload) {
+    return JSON.parse(JSON.stringify(payload));
+  }
+
+  function normalizeCloudArchivePayload(rawPayload) {
+    const source = rawPayload &&
+      typeof rawPayload === "object" &&
+      !Array.isArray(rawPayload)
+      ? rawPayload
+      : {};
+    return {
+      sprint: normalizeImported(source.sprint, isValidSprint),
+      strength: normalizeImported(source.strength, isValidStrength),
+      health: normalizeImported(source.health, isValidHealth),
+      plans: normalizeImported(source.plans || source.plan, isValidPlan),
+      sprintBenchmarks: normalizeImported(source.sprintBenchmarks, isValidSprintBenchmark),
+      strengthMaxRecords: normalizeImported(source.strengthMaxRecords, isValidStrengthMax)
+    };
+  }
+
+  function archivePayloadTotal(payload) {
+    return payload.sprint.length +
+      payload.strength.length +
+      payload.health.length +
+      payload.plans.length +
+      payload.sprintBenchmarks.length +
+      payload.strengthMaxRecords.length;
+  }
+
+  function canonicalJson(value) {
+    if (Array.isArray(value)) {
+      return `[${value.map(canonicalJson).join(",")}]`;
+    }
+    if (value && typeof value === "object") {
+      return `{${Object.keys(value)
+        .sort()
+        .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+        .join(",")}}`;
+    }
+    return JSON.stringify(value);
+  }
+
+  function archivePayloadSignature(payload) {
+    return canonicalJson(payload);
+  }
+
+  function writeArchivePayloadToLocalStorage(payload) {
+    const pairs = [
+      [STORAGE_KEYS.sprint, payload.sprint],
+      [STORAGE_KEYS.strength, payload.strength],
+      [STORAGE_KEYS.health, payload.health],
+      [STORAGE_KEYS.plan, payload.plans],
+      [STORAGE_KEYS.sprintBenchmark, payload.sprintBenchmarks],
+      [STORAGE_KEYS.strengthMax, payload.strengthMaxRecords]
+    ];
+    pairs.forEach(([key, records]) => {
+      localStorage.setItem(key, JSON.stringify(records));
+    });
+  }
+
+  function applyCloudArchivePayload(payload) {
+    const normalized = normalizeCloudArchivePayload(payload);
+    writeArchivePayloadToLocalStorage(normalized);
+    sprintRecords = normalized.sprint;
+    strengthRecords = normalized.strength;
+    healthRecords = normalized.health;
+    planRecords = normalized.plans;
+    sprintBenchmarks = normalized.sprintBenchmarks;
+    strengthMaxRecords = normalized.strengthMaxRecords;
+    renderAll();
+  }
+
+  function reloadLocalArchiveFromStorage() {
+    sprintRecords = loadCollection(STORAGE_KEYS.sprint, isValidSprint);
+    strengthRecords = loadCollection(STORAGE_KEYS.strength, isValidStrength);
+    healthRecords = loadCollection(STORAGE_KEYS.health, isValidHealth);
+    planRecords = loadCollection(STORAGE_KEYS.plan, isValidPlan);
+    sprintBenchmarks = loadCollection(STORAGE_KEYS.sprintBenchmark, isValidSprintBenchmark);
+    strengthMaxRecords = loadCollection(STORAGE_KEYS.strengthMax, isValidStrengthMax);
+    renderAll();
+  }
+
+  function createNetworkCloudError(cause) {
+    const error = new Error("网络连接失败");
+    error.isNetwork = true;
+    error.status = 0;
+    error.cause = cause;
+    return error;
+  }
+
+  async function rawCloudRequest(path, options = {}) {
+    if (!cloudConfigured) {
+      const error = new Error("尚未配置云端同步");
+      error.code = "cloud_not_configured";
+      throw error;
+    }
+    const {
+      method = "GET",
+      body,
+      token,
+      headers = {}
+    } = options;
+    const requestHeaders = {
+      apikey: cloudConfig.publishableKey,
+      ...headers
+    };
+    if (token) {
+      requestHeaders.Authorization = `Bearer ${token}`;
+    }
+    const requestOptions = {
+      method,
+      headers: requestHeaders,
+      cache: "no-store"
+    };
+    if (typeof body !== "undefined") {
+      requestHeaders["Content-Type"] = requestHeaders["Content-Type"] || "application/json";
+      requestOptions.body = JSON.stringify(body);
+    }
+
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    let timeoutId = null;
+    if (controller) {
+      requestOptions.signal = controller.signal;
+      timeoutId = window.setTimeout(() => controller.abort(), 15000);
+    }
+
+    let response;
+    try {
+      response = await fetch(`${cloudConfig.url}${path}`, requestOptions);
+    } catch (error) {
+      if (timeoutId) {
+        window.clearTimeout(timeoutId);
+      }
+      throw createNetworkCloudError(error);
+    }
+    if (timeoutId) {
+      window.clearTimeout(timeoutId);
+    }
+
+    let text = "";
+    try {
+      text = await response.text();
+    } catch (error) {
+      throw createNetworkCloudError(error);
+    }
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch (error) {
+        data = null;
+      }
+    }
+    if (!response.ok) {
+      const message = data?.error_description ||
+        data?.msg ||
+        data?.message ||
+        data?.hint ||
+        `请求失败（${response.status}）`;
+      const error = new Error(message);
+      error.status = response.status;
+      error.code = data?.error_code || data?.code || data?.error || "";
+      error.details = data;
+      throw error;
+    }
+    return data;
+  }
+
+  async function ensureCloudAccessToken(forceRefresh = false) {
+    if (!cloudSession) {
+      const error = new Error("请先登录账户");
+      error.sessionExpired = true;
+      throw error;
+    }
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    if (!forceRefresh && Number(cloudSession.expires_at) > nowSeconds + 30) {
+      return cloudSession.access_token;
+    }
+    if (cloudRefreshPromise) {
+      return cloudRefreshPromise;
+    }
+    const refreshingSession = cloudSession;
+    cloudRefreshPromise = (async () => {
+      if (!refreshingSession.refresh_token) {
+        clearCloudSession(true);
+        const error = new Error("登录已过期，请重新登录");
+        error.sessionExpired = true;
+        throw error;
+      }
+      try {
+        const auth = await rawCloudRequest("/auth/v1/token?grant_type=refresh_token", {
+          method: "POST",
+          body: { refresh_token: refreshingSession.refresh_token }
+        });
+        adoptCloudSession(auth, refreshingSession.user);
+        return cloudSession.access_token;
+      } catch (error) {
+        if (error.isNetwork) {
+          throw error;
+        }
+        clearCloudSession(true);
+        const expired = new Error("登录已过期，请重新登录");
+        expired.sessionExpired = true;
+        expired.status = error.status || 401;
+        expired.cause = error;
+        throw expired;
+      }
+    })().finally(() => {
+      cloudRefreshPromise = null;
+    });
+    return cloudRefreshPromise;
+  }
+
+  async function authedCloudRequest(path, options = {}, allowRefresh = true) {
+    const token = await ensureCloudAccessToken(false);
+    try {
+      return await rawCloudRequest(path, { ...options, token });
+    } catch (error) {
+      if (error.status === 401 && allowRefresh) {
+        const refreshedToken = await ensureCloudAccessToken(true);
+        return rawCloudRequest(path, { ...options, token: refreshedToken });
+      }
+      throw error;
+    }
+  }
+
+  function localizeCloudError(error) {
+    if (error?.isNetwork || navigator.onLine === false) {
+      return "网络连接失败，数据已保存在本机，恢复网络后会自动重试。";
+    }
+    if (error?.sessionExpired) {
+      return "登录已过期，请重新登录。本机数据没有丢失。";
+    }
+    if (error?.name === "QuotaExceededError") {
+      return "浏览器本地存储空间不足，无法把云端档案完整保存到本机。";
+    }
+    const code = String(error?.code || "").toLowerCase();
+    const message = String(error?.message || "");
+    const lower = `${code} ${message}`.toLowerCase();
+    if (lower.includes("invalid_credentials") || lower.includes("invalid login credentials")) {
+      return "邮箱或密码不正确。";
+    }
+    if (lower.includes("email_not_confirmed") || lower.includes("email not confirmed")) {
+      return "邮箱还未完成验证，请先打开验证邮件，再回来登录。";
+    }
+    if (lower.includes("user_already_exists") ||
+      lower.includes("already registered") ||
+      lower.includes("already been registered")) {
+      return "这个邮箱已经注册过，请直接登录；如忘记密码，请在 Supabase 后台重置。";
+    }
+    if (lower.includes("weak_password") || lower.includes("password should be")) {
+      return "密码强度不足，请至少输入 6 位密码。";
+    }
+    if (lower.includes("over_email_send_rate_limit") ||
+      lower.includes("rate limit") ||
+      lower.includes("too many")) {
+      return "操作过于频繁，请稍等一会儿再试。";
+    }
+    if (lower.includes("invalid email") || lower.includes("unable to validate email")) {
+      return "邮箱格式不正确，请检查后重试。";
+    }
+    if (lower.includes("redirect") && lower.includes("not allowed")) {
+      return "当前网址尚未加入 Supabase 的允许跳转地址，请到 Authentication → URL Configuration 添加。";
+    }
+    if (error?.status === 403 || lower.includes("row-level security")) {
+      return "云端权限校验未通过，请确认已经执行完整的建表 SQL。";
+    }
+    return message ? `同步失败：${message}` : "同步失败，请稍后再试。";
+  }
+
+  function setCloudMessage(element, message, type = "") {
+    if (!element) {
+      return;
+    }
+    element.textContent = message || "";
+    element.classList.toggle("is-error", type === "error");
+    element.classList.toggle("is-success", type === "success");
+    element.classList.toggle("is-info", type === "info");
+  }
+
+  function formatCloudTime(value) {
+    if (!value) {
+      return "尚未同步";
+    }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      return "尚未同步";
+    }
+    return date.toLocaleString("zh-CN", {
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false
+    });
+  }
+
+  function cloudStatusLabel(state) {
+    const dirty = isLocalArchiveDirty();
+    if (state === "syncing") return "同步中";
+    if (state === "conflict") return "需选择";
+    if (state === "offline") return dirty ? "离线待同步" : "离线缓存";
+    if (state === "error") return dirty ? "待重试" : "同步失败";
+    if (state === "pending") return "待同步";
+    if (state === "synced") return "已同步";
+    if (state === "idle") return "已登录";
+    return "本地模式";
+  }
+
+  function updateCloudUI() {
+    if (!syncAccountBtn || !syncStatusText) {
+      return;
+    }
+    let accountLabel = "本地模式";
+    let accountState = "local";
+    if (cloudConfigured) {
+      if (!cloudSession) {
+        accountLabel = "登录同步";
+        accountState = "local";
+      } else {
+        accountLabel = cloudStatusLabel(cloudState);
+        accountState = cloudState;
+      }
+    }
+    syncStatusText.textContent = accountLabel;
+    syncAccountBtn.dataset.cloudState = accountState;
+    const accountTitle = cloudConfigured
+      ? `账户与云端同步：${accountLabel}`
+      : "本地模式";
+    syncAccountBtn.title = accountTitle;
+    syncAccountBtn.setAttribute("aria-label", accountTitle);
+    if (syncStatusDot) {
+      syncStatusDot.setAttribute("aria-hidden", "true");
+    }
+
+    if (!cloudDialog) {
+      return;
+    }
+    const signedIn = Boolean(cloudConfigured && cloudSession);
+    if (cloudLoggedOut) {
+      cloudLoggedOut.hidden = signedIn;
+    }
+    if (cloudLoggedIn) {
+      cloudLoggedIn.hidden = !signedIn;
+    }
+    if (!signedIn) {
+      if (cloudConflictPanel) {
+        cloudConflictPanel.hidden = true;
+      }
+      if (cloudSignInBtn) {
+        cloudSignInBtn.disabled = cloudAuthBusy;
+      }
+      if (cloudSignUpBtn) {
+        cloudSignUpBtn.disabled = cloudAuthBusy;
+      }
+      return;
+    }
+
+    const meta = getCloudMeta(cloudSession.user.id);
+    const total = archivePayloadTotal(getLocalArchivePayload());
+    const statusLabel = cloudStatusLabel(cloudState);
+    if (cloudAccountEmail) {
+      cloudAccountEmail.textContent = cloudSession.user.email || "已登录账户";
+    }
+    if (cloudSyncStatus) {
+      cloudSyncStatus.textContent = statusLabel;
+    }
+    if (cloudSyncDetail) {
+      if (cloudState === "offline") {
+        cloudSyncDetail.textContent = `本机已缓存 ${total} 项 · 联网后自动上传`;
+      } else if (cloudState === "pending") {
+        cloudSyncDetail.textContent = `本机 ${total} 项 · 修改等待上传`;
+      } else if (cloudState === "conflict") {
+        cloudSyncDetail.textContent = `本机 ${total} 项 · 等待选择保留哪一份`;
+      } else {
+        cloudSyncDetail.textContent = `当前设备 ${total} 项训练数据 · 自动同步到云端`;
+      }
+    }
+    if (cloudLastSync) {
+      cloudLastSync.textContent = formatCloudTime(meta.lastSyncedAt);
+    }
+    const hasConflict = Boolean(pendingCloudConflict && cloudState === "conflict");
+    if (cloudConflictPanel) {
+      cloudConflictPanel.hidden = !hasConflict;
+    }
+    if (cloudSyncNowBtn) {
+      cloudSyncNowBtn.disabled = cloudState === "syncing" || cloudAuthBusy;
+    }
+    if (cloudSignOutBtn) {
+      cloudSignOutBtn.disabled = cloudSignOutBusy || cloudState === "syncing";
+    }
+    if (cloudUseCloudBtn) {
+      cloudUseCloudBtn.disabled = cloudState === "syncing";
+    }
+    if (cloudUseLocalBtn) {
+      cloudUseLocalBtn.disabled = cloudState === "syncing";
+    }
+  }
+
+  function openCloudDialog() {
+    if (!cloudDialog) {
+      return;
+    }
+    closeAthletePicker();
+    cloudDialog.hidden = false;
+    document.body.classList.add("cloud-dialog-open");
+    setCloudMessage(cloudAuthMessage, "", "");
+    updateCloudUI();
+    const target = pendingCloudConflict && cloudUseCloudBtn
+      ? cloudUseCloudBtn
+      : (cloudSession && cloudSyncNowBtn ? cloudSyncNowBtn : cloudEmail);
+    window.setTimeout(() => target?.focus(), 0);
+  }
+
+  function closeCloudDialog() {
+    if (!cloudDialog || cloudDialog.hidden) {
+      return;
+    }
+    cloudDialog.hidden = true;
+    document.body.classList.remove("cloud-dialog-open");
+  }
+
+  function scheduleCloudSync(delay = CLOUD_DEBOUNCE_MS) {
+    if (!cloudConfigured || !cloudSession || pendingCloudConflict) {
+      return;
+    }
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = window.setTimeout(() => {
+      cloudSyncTimer = null;
+      requestCloudSync({ manual: false });
+    }, delay);
+  }
+
+  function scheduleCloudRetry() {
+    if (!cloudConfigured || !cloudSession || pendingCloudConflict) {
+      return;
+    }
+    clearTimeout(cloudRetryTimer);
+    cloudRetryTimer = window.setTimeout(() => {
+      cloudRetryTimer = null;
+      requestCloudSync({ manual: false });
+    }, CLOUD_RETRY_MS);
+  }
+
+  function requestCloudSync(options = {}) {
+    if (!cloudConfigured || !cloudSession) {
+      return Promise.resolve(false);
+    }
+    if (cloudSyncPromise) {
+      cloudSyncQueuedOptions = {
+        ...(cloudSyncQueuedOptions || {}),
+        ...options
+      };
+      return cloudSyncPromise;
+    }
+    clearTimeout(cloudSyncTimer);
+    clearTimeout(cloudRetryTimer);
+    cloudSyncTimer = null;
+    cloudRetryTimer = null;
+    cloudSyncPromise = performCloudSync(options)
+      .catch((error) => handleCloudSyncFailure(error, options))
+      .finally(() => {
+        cloudSyncPromise = null;
+        const queued = cloudSyncQueuedOptions;
+        cloudSyncQueuedOptions = null;
+        if (queued && cloudSession) {
+          requestCloudSync(queued);
+        }
+      });
+    return cloudSyncPromise;
+  }
+
+  async function fetchCloudArchiveRow(userId) {
+    const rows = await authedCloudRequest(
+      `/rest/v1/training_archives?select=user_id,payload,schema_version,revision,updated_at&user_id=eq.${encodeURIComponent(userId)}&limit=1`
+    );
+    return Array.isArray(rows) && rows[0] ? rows[0] : null;
+  }
+
+  async function uploadCloudArchive(payload, revision) {
+    const userId = cloudSession?.user?.id;
+    if (!userId) {
+      const error = new Error("登录状态已失效");
+      error.sessionExpired = true;
+      throw error;
+    }
+    const rows = await authedCloudRequest("/rest/v1/training_archives?on_conflict=user_id", {
+      method: "POST",
+      headers: {
+        Prefer: "resolution=merge-duplicates,return=representation"
+      },
+      body: [{
+        user_id: userId,
+        payload,
+        schema_version: CLOUD_SCHEMA_VERSION,
+        revision,
+        updated_at: new Date().toISOString()
+      }]
+    });
+    return Array.isArray(rows) && rows[0] ? rows[0] : null;
+  }
+
+  function setCloudSyncedState(message, type = "success") {
+    pendingCloudConflict = null;
+    cloudState = "synced";
+    setCloudMessage(cloudAccountMessage, message, type);
+    updateCloudUI();
+  }
+
+  async function uploadLocalPayload(options = {}) {
+    if (!cloudSession) {
+      return;
+    }
+    const changeCounterAtSnapshot = localChangeCounter;
+    const payload = cloneArchivePayload(getLocalArchivePayload());
+    const payloadSignature = archivePayloadSignature(payload);
+    const userId = cloudSession.user.id;
+    const nextRevision = Math.max(1, Number(options.revision) || 1);
+    const savedRow = await uploadCloudArchive(payload, nextRevision);
+    const serverRevision = Number(savedRow?.revision) || nextRevision;
+    const syncedAt = new Date().toISOString();
+    const currentPayload = getLocalArchivePayload();
+    const changedDuringUpload = localChangeCounter !== changeCounterAtSnapshot ||
+      archivePayloadSignature(currentPayload) !== payloadSignature;
+    setCloudMeta(userId, {
+      lastSyncedRevision: serverRevision,
+      lastSyncedAt: syncedAt
+    });
+    if (changedDuringUpload) {
+      try {
+        localStorage.setItem(CLOUD_DIRTY_KEY, "1");
+      } catch (error) {
+        // Ignore storage access issues.
+      }
+      cloudState = navigator.onLine === false ? "offline" : "pending";
+      updateCloudUI();
+      scheduleCloudSync(200);
+      return;
+    }
+    markLocalArchiveClean();
+    setCloudSyncedState(
+      payloadTotalMessage(payload, "已上传本机档案并同步"),
+      "success"
+    );
+    if (options.manual) {
+      showToast("云端同步完成");
+    }
+  }
+
+  function applyCloudRowLocally(row, options = {}) {
+    const payload = normalizeCloudArchivePayload(row?.payload);
+    applyCloudArchivePayload(payload);
+    const userId = cloudSession?.user?.id;
+    if (userId) {
+      setCloudMeta(userId, {
+        lastSyncedRevision: Number(row?.revision) || 1,
+        lastSyncedAt: new Date().toISOString()
+      });
+    }
+    markLocalArchiveClean();
+    setCloudSyncedState(
+      payloadTotalMessage(payload, "已从云端同步到本机"),
+      "success"
+    );
+    if (options.manual) {
+      showToast("已同步云端最新档案");
+    }
+  }
+
+  function payloadTotalMessage(payload, prefix) {
+    const total = archivePayloadTotal(payload);
+    return `${prefix}，共 ${total} 项数据`;
+  }
+
+  function showCloudConflict(remoteRow, remoteTotal, localTotal) {
+    pendingCloudConflict = {
+      remoteRevision: Number(remoteRow?.revision) || 1
+    };
+    cloudState = "conflict";
+    if (cloudConflictText) {
+      cloudConflictText.textContent = `云端已有 ${remoteTotal} 项，本机有 ${localTotal} 项，且内容不一致。请选择保留哪一份；未选择前不会覆盖任何数据。`;
+    }
+    setCloudMessage(
+      cloudAccountMessage,
+      "发现云端与本机数据不一致，请先选择保留哪一份。",
+      "info"
+    );
+    updateCloudUI();
+    showToast("云端与本机数据不一致，请在同步窗口中选择");
+  }
+
+  async function performCloudSync(options = {}) {
+    if (!cloudConfigured || !cloudSession) {
+      return false;
+    }
+    pendingCloudConflict = null;
+    cloudState = "syncing";
+    setCloudMessage(cloudAccountMessage, "正在与云端核对数据…", "info");
+    updateCloudUI();
+
+    if (navigator.onLine === false) {
+      cloudState = "offline";
+      setCloudMessage(cloudAccountMessage, "当前没有网络，数据已保存在本机，联网后会自动同步。", "info");
+      updateCloudUI();
+      scheduleCloudRetry();
+      return false;
+    }
+
+    const userId = cloudSession.user.id;
+    const remoteRow = await fetchCloudArchiveRow(userId);
+    const localPayload = normalizeCloudArchivePayload(getLocalArchivePayload());
+    const remotePayload = remoteRow
+      ? normalizeCloudArchivePayload(remoteRow.payload)
+      : normalizeCloudArchivePayload({});
+    const localTotal = archivePayloadTotal(localPayload);
+    const remoteTotal = archivePayloadTotal(remotePayload);
+    const samePayload = Boolean(remoteRow) &&
+      archivePayloadSignature(localPayload) === archivePayloadSignature(remotePayload);
+    const dirty = isLocalArchiveDirty();
+    const meta = getCloudMeta(userId);
+    const remoteRevision = Number(remoteRow?.revision) || 0;
+
+    if (options.forceCloud) {
+      if (remoteRow) {
+        applyCloudRowLocally(remoteRow, options);
+        return true;
+      }
+      await uploadLocalPayload({
+        manual: options.manual,
+        revision: Math.max(1, meta.lastSyncedRevision + 1)
+      });
+      return true;
+    }
+
+    if (options.forceLocal) {
+      await uploadLocalPayload({
+        manual: options.manual,
+        revision: remoteRow ? remoteRevision + 1 : 1
+      });
+      return true;
+    }
+
+    if (remoteRow && samePayload) {
+      setCloudMeta(userId, {
+        lastSyncedRevision: remoteRevision,
+        lastSyncedAt: new Date().toISOString()
+      });
+      markLocalArchiveClean();
+      setCloudSyncedState(
+        remoteTotal ? `云端与本机已一致，共 ${remoteTotal} 项数据` : "已连接云端，当前没有训练数据",
+        "success"
+      );
+      if (options.manual) {
+        showToast("云端与本机已是最新");
+      }
+      return true;
+    }
+
+    if (!remoteRow) {
+      if (localTotal > 0) {
+        await uploadLocalPayload({
+          manual: options.manual,
+          revision: 1
+        });
+      } else {
+        setCloudMeta(userId, {
+          lastSyncedRevision: 0,
+          lastSyncedAt: new Date().toISOString()
+        });
+        markLocalArchiveClean();
+        setCloudSyncedState("已连接云端，当前没有训练数据", "success");
+        if (options.manual) {
+          showToast("云端连接正常，当前没有训练数据");
+        }
+      }
+      return true;
+    }
+
+    if (!dirty) {
+      if (!meta.exists && localTotal > 0) {
+        showCloudConflict(remoteRow, remoteTotal, localTotal);
+        return false;
+      }
+      applyCloudRowLocally(remoteRow, options);
+      return true;
+    }
+
+    if (meta.exists && remoteRevision <= meta.lastSyncedRevision) {
+      await uploadLocalPayload({
+        manual: options.manual,
+        revision: remoteRevision + 1
+      });
+      return true;
+    }
+
+    showCloudConflict(remoteRow, remoteTotal, localTotal);
+    return false;
+  }
+
+  function handleCloudSyncFailure(error, options = {}) {
+    const offline = Boolean(error?.isNetwork || navigator.onLine === false);
+    if (error?.sessionExpired) {
+      if (cloudSession) {
+        clearCloudSession(true);
+      }
+    } else if (offline) {
+      cloudState = "offline";
+      setCloudMessage(
+        cloudAccountMessage,
+        "网络连接失败，数据已保存在本机，恢复网络后会自动重试。",
+        "info"
+      );
+    } else {
+      cloudState = "error";
+      setCloudMessage(cloudAccountMessage, localizeCloudError(error), "error");
+    }
+    updateCloudUI();
+    if (offline) {
+      scheduleCloudRetry();
+    }
+    if (options.manual) {
+      showToast(localizeCloudError(error), true);
+    }
+  }
+
+  function readCloudCredentials() {
+    const email = cloudEmail?.value.trim() || "";
+    const password = cloudPassword?.value || "";
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setCloudMessage(cloudAuthMessage, "请输入正确的邮箱地址。", "error");
+      cloudEmail?.focus();
+      return null;
+    }
+    if (password.length < 6) {
+      setCloudMessage(cloudAuthMessage, "密码至少需要 6 位。", "error");
+      cloudPassword?.focus();
+      return null;
+    }
+    return { email, password };
+  }
+
+  async function handleCloudSignIn(event) {
+    event.preventDefault();
+    if (cloudAuthBusy) {
+      return;
+    }
+    const credentials = readCloudCredentials();
+    if (!credentials) {
+      return;
+    }
+    cloudAuthBusy = true;
+    setCloudMessage(cloudAuthMessage, "正在登录并连接云端…", "info");
+    if (cloudSignInBtn) cloudSignInBtn.textContent = "正在登录…";
+    updateCloudUI();
+    try {
+      const auth = await rawCloudRequest("/auth/v1/token?grant_type=password", {
+        method: "POST",
+        body: credentials
+      });
+      adoptCloudSession(auth);
+      if (cloudPassword) cloudPassword.value = "";
+      pendingCloudConflict = null;
+      cloudState = "idle";
+      setCloudMessage(cloudAuthMessage, "", "");
+      setCloudMessage(cloudAccountMessage, "登录成功，正在核对云端数据…", "info");
+      cloudAuthBusy = false;
+      if (cloudSignInBtn) cloudSignInBtn.textContent = "登录并同步";
+      updateCloudUI();
+      await requestCloudSync({ manual: false });
+      showToast("登录成功");
+    } catch (error) {
+      setCloudMessage(cloudAuthMessage, localizeCloudError(error), "error");
+    } finally {
+      cloudAuthBusy = false;
+      if (cloudSignInBtn) cloudSignInBtn.textContent = "登录并同步";
+      updateCloudUI();
+    }
+  }
+
+  async function handleCloudSignUp() {
+    if (cloudAuthBusy) {
+      return;
+    }
+    const credentials = readCloudCredentials();
+    if (!credentials) {
+      return;
+    }
+    cloudAuthBusy = true;
+    setCloudMessage(cloudAuthMessage, "正在创建账户…", "info");
+    if (cloudSignUpBtn) cloudSignUpBtn.textContent = "正在创建…";
+    updateCloudUI();
+    try {
+      const auth = await rawCloudRequest("/auth/v1/signup", {
+        method: "POST",
+        body: credentials
+      });
+      if (auth?.access_token) {
+        adoptCloudSession(auth);
+        if (cloudPassword) cloudPassword.value = "";
+        pendingCloudConflict = null;
+        cloudState = "idle";
+        setCloudMessage(cloudAuthMessage, "", "");
+        setCloudMessage(cloudAccountMessage, "账户创建成功，正在同步档案…", "info");
+        cloudAuthBusy = false;
+        if (cloudSignUpBtn) cloudSignUpBtn.textContent = "创建账户";
+        updateCloudUI();
+        await requestCloudSync({ manual: false });
+        showToast("账户已创建并登录");
+      } else {
+        const signupUser = auth?.user || auth;
+        const identities = signupUser?.identities;
+        const maybeRegistered = Array.isArray(identities) && identities.length === 0;
+        setCloudMessage(
+          cloudAuthMessage,
+          maybeRegistered
+            ? "这个邮箱可能已经注册。请直接登录，或先检查邮箱中的验证邮件。"
+            : `验证邮件已发送到 ${credentials.email}。完成邮箱验证后，再回到这里登录。`,
+          "success"
+        );
+      }
+    } catch (error) {
+      setCloudMessage(cloudAuthMessage, localizeCloudError(error), "error");
+    } finally {
+      cloudAuthBusy = false;
+      if (cloudSignUpBtn) cloudSignUpBtn.textContent = "创建账户";
+      updateCloudUI();
+    }
+  }
+
+  async function handleCloudSignOut() {
+    if (!cloudSession || cloudSignOutBusy) {
+      return;
+    }
+    cloudSignOutBusy = true;
+    updateCloudUI();
+    const token = cloudSession.access_token;
+    try {
+      if (navigator.onLine !== false) {
+        await rawCloudRequest("/auth/v1/logout", {
+          method: "POST",
+          token
+        });
+      }
+    } catch (error) {
+      // Local sign-out still succeeds when the network or token is unavailable.
+    } finally {
+      cloudSignOutBusy = false;
+      clearCloudSession(false);
+      setCloudMessage(cloudAuthMessage, "已退出登录。本机上的训练数据仍然保留。", "success");
+      setCloudMessage(cloudAccountMessage, "", "");
+      showToast("已退出云端登录");
+      updateCloudUI();
+    }
+  }
+
+  function setupCloudSync() {
+    if (!syncAccountBtn || !cloudDialog) {
+      return;
+    }
+    syncAccountBtn.addEventListener("click", openCloudDialog);
+    cloudDialog.addEventListener("click", (event) => {
+      if (event.target.closest("[data-cloud-close]")) {
+        closeCloudDialog();
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !cloudDialog.hidden) {
+        closeCloudDialog();
+      }
+    });
+    cloudAuthForm?.addEventListener("submit", handleCloudSignIn);
+    cloudSignUpBtn?.addEventListener("click", handleCloudSignUp);
+    cloudSyncNowBtn?.addEventListener("click", () => {
+      setCloudMessage(cloudAccountMessage, "正在检查云端与本机数据…", "info");
+      requestCloudSync({ manual: true });
+    });
+    cloudSignOutBtn?.addEventListener("click", handleCloudSignOut);
+    cloudUseCloudBtn?.addEventListener("click", () => {
+      setCloudMessage(cloudAccountMessage, "正在使用云端档案覆盖本机…", "info");
+      requestCloudSync({ manual: true, forceCloud: true });
+    });
+    cloudUseLocalBtn?.addEventListener("click", () => {
+      setCloudMessage(cloudAccountMessage, "正在把本机档案上传到云端…", "info");
+      requestCloudSync({ manual: true, forceLocal: true });
+    });
+    window.addEventListener("online", () => {
+      if (!cloudConfigured || !cloudSession) {
+        return;
+      }
+      cloudState = isLocalArchiveDirty() ? "pending" : "idle";
+      updateCloudUI();
+      requestCloudSync({ manual: false });
+    });
+    window.addEventListener("offline", () => {
+      if (!cloudConfigured || !cloudSession) {
+        return;
+      }
+      cloudState = "offline";
+      updateCloudUI();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible" ||
+        !cloudConfigured ||
+        !cloudSession ||
+        pendingCloudConflict ||
+        cloudSyncPromise) {
+        return;
+      }
+      requestCloudSync({ manual: false });
+    });
+    window.addEventListener("storage", (event) => {
+      if (event.key === CLOUD_SESSION_KEY) {
+        const previousUserId = cloudSession?.user?.id || "";
+        cloudSession = readCloudSession();
+        pendingCloudConflict = null;
+        cloudState = cloudSession ? "idle" : "local";
+        updateCloudUI();
+        if (cloudSession && cloudSession.user.id !== previousUserId) {
+          requestCloudSync({ manual: false });
+        }
+        return;
+      }
+      if (event.key === CLOUD_DIRTY_KEY || event.key === CLOUD_META_KEY) {
+        updateCloudUI();
+        return;
+      }
+      if (Object.values(STORAGE_KEYS).includes(event.key) && !cloudSyncPromise) {
+        reloadLocalArchiveFromStorage();
+      }
+    });
+  }
+
+  function initializeCloudSync() {
+    setupCloudSync();
+    updateCloudUI();
+    if (!cloudConfigured || !cloudSession) {
+      return;
+    }
+    cloudState = isLocalArchiveDirty() ? "pending" : "idle";
+    updateCloudUI();
+    requestCloudSync({ manual: false });
   }
 
   function isValidSprint(record) {
@@ -6212,4 +7374,5 @@
   updatePlanIntensity();
   setActiveModule(activeModule);
   renderAll();
+  initializeCloudSync();
 })();

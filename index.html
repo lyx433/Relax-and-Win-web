@@ -19,7 +19,10 @@
       </a>
 
       <div class="topbar-actions">
-        <span class="local-badge"><span></span> 本地保存</span>
+        <button class="local-badge sync-account-button" id="syncAccountBtn" type="button" title="账户与云端同步">
+          <span id="syncStatusDot"></span>
+          <span id="syncStatusText">本地模式</span>
+        </button>
         <button class="button button-ghost" id="exportCsvBtn" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 20h14"/></svg>
           下载 CSV
@@ -1435,12 +1438,72 @@
 
     <footer>
       <span>疾速档案 · SPRINT LAB</span>
-      <span>数据保存在当前浏览器 · 建议定期导出备份 · 状态分仅用于训练参考</span>
+      <span>本机离线保存 / 登录后云端同步 · 建议定期导出备份 · 状态分仅用于训练参考</span>
     </footer>
   </div>
 
   <div class="athlete-picker-menu" id="athletePickerMenu" role="listbox" aria-label="已有运动员" hidden></div>
+  <div class="cloud-dialog" id="cloudDialog" hidden>
+    <div class="cloud-dialog-backdrop" data-cloud-close></div>
+    <section class="cloud-dialog-panel" role="dialog" aria-modal="true" aria-labelledby="cloudDialogTitle">
+      <div class="cloud-dialog-header">
+        <div>
+          <span>CLOUD SYNC</span>
+          <h2 id="cloudDialogTitle">账户与云端同步</h2>
+        </div>
+        <button class="cloud-dialog-close" type="button" data-cloud-close aria-label="关闭">×</button>
+      </div>
+
+      <div id="cloudLoggedOut">
+        <p class="cloud-dialog-copy">登录后，所有设备会读取同一份云端档案；断网或未登录时仍先保存在当前浏览器。</p>
+        <form id="cloudAuthForm" class="cloud-auth-form" novalidate>
+          <label class="field">
+            <span>邮箱</span>
+            <input id="cloudEmail" type="email" autocomplete="email" placeholder="name@example.com" required>
+          </label>
+          <label class="field">
+            <span>密码</span>
+            <input id="cloudPassword" type="password" autocomplete="current-password" minlength="6" placeholder="至少 6 位密码" required>
+          </label>
+          <p class="cloud-auth-message" id="cloudAuthMessage" role="status"></p>
+          <div class="cloud-auth-actions">
+            <button class="button button-primary" id="cloudSignInBtn" type="submit">登录并同步</button>
+            <button class="button button-outline" id="cloudSignUpBtn" type="button">创建账户</button>
+          </div>
+        </form>
+        <p class="cloud-dialog-footnote">首次注册后如果收到验证邮件，请先完成邮箱验证，再返回这里登录。</p>
+      </div>
+
+      <div id="cloudLoggedIn" hidden>
+        <div class="cloud-account-card">
+          <span class="cloud-account-avatar">云</span>
+          <div>
+            <strong id="cloudAccountEmail">—</strong>
+            <small id="cloudSyncDetail">等待同步</small>
+          </div>
+        </div>
+        <div class="cloud-sync-summary">
+          <div><span>同步状态</span><strong id="cloudSyncStatus">—</strong></div>
+          <div><span>上次同步</span><strong id="cloudLastSync">—</strong></div>
+        </div>
+        <div class="cloud-conflict-panel" id="cloudConflictPanel" hidden>
+          <strong>发现两端数据不一致</strong>
+          <p id="cloudConflictText">云端和当前设备都有不同内容，请选择要保留的一份。</p>
+          <div class="cloud-conflict-actions">
+            <button class="button button-primary" id="cloudUseCloudBtn" type="button">使用云端覆盖本机</button>
+            <button class="button button-outline" id="cloudUseLocalBtn" type="button">保留本机并上传</button>
+          </div>
+        </div>
+        <div class="cloud-auth-actions">
+          <button class="button button-primary" id="cloudSyncNowBtn" type="button">立即同步</button>
+          <button class="button button-outline" id="cloudSignOutBtn" type="button">退出登录</button>
+        </div>
+        <p class="cloud-auth-message" id="cloudAccountMessage" role="status"></p>
+      </div>
+    </section>
+  </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="supabase-config.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

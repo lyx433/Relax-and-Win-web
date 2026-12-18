@@ -5544,3 +5544,420 @@ body[data-module-theme="baseline"] {
     font-size: 14px;
   }
 }
+
+body.cloud-dialog-open {
+  overflow: hidden;
+}
+
+.sync-account-button {
+  min-height: 40px;
+  margin-right: 3px;
+  padding: 0 13px;
+  color: var(--ink);
+  border: 1px solid rgba(23, 59, 49, 0.2);
+  border-radius: 999px;
+  background: rgba(255, 253, 247, 0.82);
+  box-shadow: 0 5px 16px rgba(23, 35, 29, 0.05);
+  font-size: 12px !important;
+  font-weight: 700;
+  white-space: nowrap;
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease,
+    background 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.sync-account-button:hover {
+  transform: translateY(-1px);
+  border-color: rgba(23, 59, 49, 0.38);
+  background: var(--surface);
+  box-shadow: 0 8px 20px rgba(23, 35, 29, 0.1);
+}
+
+.sync-account-button #syncStatusDot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #c5862f;
+  box-shadow: 0 0 0 4px rgba(197, 134, 47, 0.13);
+}
+
+.sync-account-button #syncStatusText {
+  width: auto;
+  height: auto;
+  color: inherit;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.sync-account-button[data-cloud-state="synced"] #syncStatusDot {
+  background: #2f9b61;
+  box-shadow: 0 0 0 4px rgba(47, 155, 97, 0.14);
+}
+
+.sync-account-button[data-cloud-state="pending"] #syncStatusDot,
+.sync-account-button[data-cloud-state="syncing"] #syncStatusDot {
+  background: var(--orange);
+  box-shadow: 0 0 0 4px rgba(255, 90, 42, 0.14);
+}
+
+.sync-account-button[data-cloud-state="syncing"] #syncStatusDot {
+  animation: cloud-status-pulse 1s ease-in-out infinite;
+}
+
+.sync-account-button[data-cloud-state="offline"] #syncStatusDot,
+.sync-account-button[data-cloud-state="error"] #syncStatusDot,
+.sync-account-button[data-cloud-state="conflict"] #syncStatusDot {
+  background: #d24e3f;
+  box-shadow: 0 0 0 4px rgba(210, 78, 63, 0.15);
+}
+
+@keyframes cloud-status-pulse {
+  50% {
+    opacity: 0.42;
+    transform: scale(0.82);
+  }
+}
+
+.cloud-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 420;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.cloud-dialog-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(13, 31, 26, 0.62);
+  backdrop-filter: blur(7px);
+}
+
+.cloud-dialog-panel {
+  position: relative;
+  width: min(470px, 100%);
+  max-height: calc(100dvh - 32px);
+  padding: 26px;
+  overflow-y: auto;
+  border: 1px solid rgba(23, 59, 49, 0.14);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 92% 0, rgba(217, 255, 106, 0.2), transparent 30%),
+    var(--surface);
+  box-shadow: 0 28px 90px rgba(8, 27, 21, 0.3);
+  animation: cloud-dialog-in 200ms ease-out;
+}
+
+@keyframes cloud-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+
+.cloud-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 17px;
+}
+
+.cloud-dialog-header span {
+  color: var(--orange-dark);
+  font: 700 10px/1 var(--font-number);
+  letter-spacing: 0.22em;
+}
+
+.cloud-dialog-header h2 {
+  margin: 7px 0 0;
+  color: var(--ink);
+  font-size: 23px;
+  line-height: 1.15;
+}
+
+.cloud-dialog-close {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  color: var(--ink-soft);
+  border: 1px solid rgba(23, 59, 49, 0.13);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.72);
+  font-size: 22px;
+  line-height: 1;
+  transition: color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.cloud-dialog-close:hover {
+  color: var(--white);
+  background: var(--green);
+  transform: rotate(5deg);
+}
+
+.cloud-dialog-copy,
+.cloud-dialog-footnote {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.75;
+}
+
+.cloud-dialog-copy {
+  margin-bottom: 18px;
+}
+
+.cloud-dialog-footnote {
+  margin-top: 4px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: rgba(23, 59, 49, 0.055);
+  font-size: 11px;
+}
+
+.cloud-auth-form {
+  margin-bottom: 8px;
+}
+
+.cloud-auth-form .field {
+  margin-bottom: 14px;
+}
+
+.cloud-auth-message {
+  min-height: 20px;
+  margin: 4px 0 11px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.cloud-auth-message.is-error {
+  color: #bf352a;
+}
+
+.cloud-auth-message.is-success {
+  color: #26764e;
+}
+
+.cloud-auth-message.is-info {
+  color: #8a5a16;
+}
+
+.cloud-auth-actions,
+.cloud-conflict-actions {
+  display: flex;
+  gap: 9px;
+}
+
+.cloud-auth-actions .button,
+.cloud-conflict-actions .button {
+  min-height: 43px;
+  flex: 1 1 0;
+  padding: 0 13px;
+  white-space: nowrap;
+}
+
+.cloud-dialog .button-primary {
+  color: var(--white);
+  background: var(--green);
+  box-shadow: 0 9px 22px rgba(23, 59, 49, 0.16);
+}
+
+.cloud-dialog .button-primary:hover {
+  background: var(--green-deep);
+}
+
+.cloud-auth-actions .button:disabled,
+.cloud-conflict-actions .button:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
+.cloud-account-card {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 15px;
+  padding: 14px;
+  border: 1px solid rgba(23, 59, 49, 0.11);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.cloud-account-avatar {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--white);
+  border-radius: 13px;
+  background: var(--green);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.cloud-account-card > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.cloud-account-card strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cloud-account-card small {
+  color: var(--ink-soft);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.cloud-sync-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.cloud-sync-summary > div {
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 13px;
+  background: rgba(23, 59, 49, 0.06);
+}
+
+.cloud-sync-summary span {
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+.cloud-sync-summary strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.cloud-conflict-panel {
+  margin: 12px 0 14px;
+  padding: 14px;
+  border: 1px solid rgba(210, 78, 63, 0.28);
+  border-radius: 14px;
+  background: rgba(255, 240, 236, 0.8);
+}
+
+.cloud-conflict-panel strong {
+  color: #9d3027;
+  font-size: 13px;
+}
+
+.cloud-conflict-panel p {
+  margin: 6px 0 12px;
+  color: #73443f;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.cloud-conflict-actions {
+  flex-wrap: wrap;
+}
+
+.cloud-conflict-actions .button {
+  min-height: 40px;
+  font-size: 11px;
+}
+
+.toast {
+  z-index: 520;
+}
+
+@media (max-width: 620px) {
+  .topbar {
+    gap: 8px;
+  }
+
+  .brand {
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .topbar-actions {
+    gap: 4px;
+  }
+
+  .sync-account-button {
+    min-height: 38px;
+    margin-right: 0;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 11px !important;
+  }
+
+  .sync-account-button #syncStatusText {
+    font-size: 11px;
+  }
+
+  .cloud-dialog {
+    align-items: end;
+    padding: 10px;
+  }
+
+  .cloud-dialog-panel {
+    width: 100%;
+    max-height: calc(100dvh - 20px);
+    padding: 21px 18px 20px;
+    border-radius: 22px;
+  }
+
+  .cloud-dialog-header h2 {
+    font-size: 20px;
+  }
+
+  .cloud-auth-actions,
+  .cloud-conflict-actions {
+    flex-direction: column;
+  }
+
+  .cloud-auth-actions .button,
+  .cloud-conflict-actions .button {
+    width: 100%;
+    min-height: 45px;
+  }
+}
+
+@media (max-width: 390px) {
+  .sync-account-button {
+    padding: 0 7px;
+  }
+
+  .sync-account-button #syncStatusDot {
+    width: 7px;
+    height: 7px;
+    flex-basis: 7px;
+  }
+}
+
+@media (max-width: 350px) {
+  .sync-account-button {
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .sync-account-button #syncStatusText {
+    display: none;
+  }
+}
